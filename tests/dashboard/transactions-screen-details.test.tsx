@@ -54,6 +54,7 @@ const translations: Record<string, string> = {
   "data.category.investments": "Investments",
   "data.category.receipts": "Receipts",
   "screen.transactions.add": "Add Transaction",
+  "entry.expense": "Expense",
   "screen.transactions.planned": "Planned",
   "screen.transactions.plannedInvoice": "Planned invoice",
   "transaction.addDescription": "Fill in the details",
@@ -85,6 +86,12 @@ const translations: Record<string, string> = {
   "transaction.type": "Type",
   "transaction.typeExpense": "Expense",
   "transaction.typeIncome": "Income",
+  "reimbursements.forExpense": "Record reimbursement for this expense",
+  "sharedExpenses.markReceived": "Mark payment received",
+  "sharedExpenses.markReceivedDescription": "Record only after receipt",
+  "sharedExpenses.receivingAccount": "Receiving account",
+  "sharedExpenses.confirmReceived": "Confirm received",
+  "sharedExpenses.viewOriginalExpense": "View original expense",
   "transaction.updateError": "Could not update the transaction.",
   "transaction.updateSuccess": "Transaction updated.",
   "transactions.installments.deleteAll": "Delete all",
@@ -576,6 +583,26 @@ describe("TransactionRowDeleteMenuItems - default (plain transaction) branch", (
     expect(screen.getByText("Transaction")).toBeInTheDocument();
   });
 
+  it("opens reimbursement from an expense row with the original preselected", async () => {
+    const user = userEvent.setup();
+    renderScreen({
+      createReimbursementAction: vi.fn().mockResolvedValue({
+        transactionId: "receipt-id",
+      }),
+      transactions: [plainTx],
+    });
+
+    const menu = await openRowMenu(user, "Groceries");
+    await user.click(
+      within(menu).getByText("Record reimbursement for this expense"),
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(/Groceries.*\$50\.00.*2026/),
+    ).toBeInTheDocument();
+  });
+
   it("opens the details dialog by clicking the row itself", async () => {
     const user = userEvent.setup();
     renderScreen({ transactions: [plainTx] });
@@ -583,6 +610,73 @@ describe("TransactionRowDeleteMenuItems - default (plain transaction) branch", (
     await user.click(getRowOpenButton("Groceries"));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("opens the receive flow only for a pending shared-expense member", async () => {
+    const user = userEvent.setup();
+    const shared = makeTransaction({
+      id: "tx-shared",
+      date: today,
+      descriptionKey: "Shared breakfast",
+      sharedExpenseMembers: [
+        {
+          amount: 1.5,
+          id: "11111111-1111-4111-8111-111111111111",
+          name: "Alice",
+          status: "pending",
+        },
+      ],
+    });
+    renderScreen({
+      paymentMethods: [{ id: "pm-bank", label: "Bank", type: "bank" }],
+      receiveSharedExpenseMemberAction: vi.fn().mockResolvedValue({
+        transactionId: "receipt-id",
+      }),
+      transactions: [shared],
+    });
+
+    await user.click(getRowOpenButton("Shared breakfast"));
+    await user.click(
+      screen.getByRole("button", { name: "Mark payment received" }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Mark payment received" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Alice" })).toBeInTheDocument();
+  });
+
+  it("returns from a reimbursement to its original expense", async () => {
+    const user = userEvent.setup();
+    const original = makeTransaction({
+      id: "tx-original",
+      date: today,
+      descriptionKey: "Original breakfast",
+    });
+    const reimbursement = makeTransaction({
+      amount: 1.5,
+      date: today,
+      descriptionKey: "Alice reimbursement",
+      entryKind: "reimbursement",
+      id: "tx-reimbursement",
+      originalExpenseSummary: {
+        amount: 9.5,
+        description: "Original breakfast",
+        id: original.id,
+      },
+      relatedTransactionId: original.id,
+      type: "income",
+    });
+    renderScreen({ transactions: [reimbursement, original] });
+
+    await user.click(getRowOpenButton("Alice reimbursement"));
+    await user.click(
+      screen.getByRole("button", { name: "View original expense" }),
+    );
+
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "Original breakfast",
+    );
   });
 });
 
@@ -638,7 +732,7 @@ describe("TransactionRow rendering variants", () => {
 
     expect(screen.getAllByText("Planned").length).toBeGreaterThan(0);
     // Day net excludes the invoice's -900, leaving only the planned -100.
-    expect(screen.getByText("−$100.00")).toBeInTheDocument();
+    expect(screen.getByTestId("ledger-day-net")).toHaveTextContent("−$100.00");
   });
 
   it("shows the invoice-flavored planned badge for planned credit card invoices", () => {
@@ -1429,6 +1523,7 @@ describe("Add transaction flow (handleNewTransactionSubmit)", () => {
 
     await user.click(screen.getByText("Add Transaction"));
     const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Expense" }));
 
     await user.type(
       within(dialog).getByLabelText("Description"),
@@ -1451,6 +1546,7 @@ describe("Add transaction flow (handleNewTransactionSubmit)", () => {
 
     await user.click(screen.getByText("Add Transaction"));
     const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Expense" }));
 
     await user.type(
       within(dialog).getByLabelText("Description"),

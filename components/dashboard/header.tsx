@@ -9,7 +9,8 @@ import {
   type SetStateAction,
 } from "react";
 import Link from "next/link";
-import { ChevronDown, WalletCards } from "lucide-react";
+import { GuardianCat } from "@/components/guardian-cat";
+import { ChevronDown } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -154,7 +155,7 @@ function DesktopGreeting({
   return (
     <div className="min-w-0">
       <h1 className="text-2xl font-bold text-foreground">
-        <LocalTimeGreeting />, {userName} 👋
+        <LocalTimeGreeting />，{userName}
       </h1>
       <p className="text-sm text-muted-foreground mt-1">
         {t("dashboard.headerDescription")}
@@ -188,7 +189,7 @@ function DesktopSettingsAvatarLink({
         userName={userName}
         initials={initials}
         avatarClassName="w-10 h-10 border-2 border-primary"
-        fallbackClassName="bg-linear-to-br from-primary to-emerald-400 text-primary-foreground font-bold"
+        fallbackClassName="bg-primary text-primary-foreground font-bold"
       />
     </Link>
   );
@@ -248,12 +249,15 @@ interface MobileHeaderProps extends MonthPickerState {
 }
 
 function CatWalletLogo() {
+  const { t } = useI18n();
   return (
     <div className="flex items-center gap-2">
       <div className="flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-card">
-        <WalletCards className="size-5 text-primary" aria-hidden="true" />
+        <GuardianCat size={24} variant="navigation" />
       </div>
-      <span className="text-lg font-bold text-foreground">CatWallet</span>
+      <span className="text-lg font-bold text-foreground">
+        {t("brand.nativeName")}
+      </span>
     </div>
   );
 }
@@ -294,7 +298,7 @@ function MobileHeader({
             userName={userName}
             initials={initials}
             avatarClassName="size-9 border-2 border-primary"
-            fallbackClassName="bg-linear-to-br from-primary to-emerald-400 text-xs font-bold text-primary-foreground"
+            fallbackClassName="bg-primary text-xs font-bold text-primary-foreground"
           />
         </Link>
       </div>
@@ -402,7 +406,7 @@ export function Header({
   const prefetchSettings = () => router.prefetch(settingsHref);
 
   return (
-    <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border">
+    <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-xl border-b border-border max-lg:pt-[env(safe-area-inset-top,0px)]">
       <DesktopHeader
         userName={userName}
         t={t}

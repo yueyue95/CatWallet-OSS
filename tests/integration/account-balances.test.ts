@@ -17,7 +17,7 @@ import type { AuthenticatedUserContext } from "@/lib/finance/transactions";
 const runLocal = process.env.CATWALLET_RUN_LOCAL_ACCOUNT_BALANCE_TESTS === "1";
 const localUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-const adminKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const adminKey = process.env.SUPABASE_SECRET_KEY ?? "";
 let admin: SupabaseClient;
 let clientA: SupabaseClient;
 let clientB: SupabaseClient;

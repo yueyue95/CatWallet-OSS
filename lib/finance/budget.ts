@@ -1,7 +1,121 @@
 import { type TransactionGroup } from "@/lib/data";
-import { isRepaymentTransaction } from "@/lib/finance/transaction-semantics";
+import {
+  getPurchaseMonth,
+  isRepaymentTransaction,
+} from "@/lib/finance/transaction-semantics";
+
+type CategoryPurchase = {
+  id: string;
+  categoryId: string | null;
+  date: string;
+  amount: number;
+};
+
+export type CategoryBudgetReceipt = {
+  id: string;
+  originalTransactionId: string;
+  date: string;
+  accountName: string;
+  amount: number;
+};
+
+type CategorySpending = {
+  grossCents: number;
+  reimbursedCents: number;
+  count: number;
+  receipts: CategoryBudgetReceipt[];
+  adjustedAfterMonth: boolean;
+};
+
+function indexCategoryReceipts(receipts: CategoryBudgetReceipt[]) {
+  const receiptsByPurchase = new Map<string, CategoryBudgetReceipt[]>();
+  const seen = new Set<string>();
+  for (const receipt of receipts) {
+    if (seen.has(receipt.id)) continue;
+    seen.add(receipt.id);
+    const matched = receiptsByPurchase.get(receipt.originalTransactionId) ?? [];
+    matched.push(receipt);
+    receiptsByPurchase.set(receipt.originalTransactionId, matched);
+  }
+  return receiptsByPurchase;
+}
+
+export function summarizeCategorySpending(
+  purchases: CategoryPurchase[],
+  receipts: CategoryBudgetReceipt[],
+) {
+  const totals = new Map<string | null, CategorySpending>();
+  const receiptsByPurchase = indexCategoryReceipts(receipts);
+  for (const purchase of purchases) {
+    const total = totals.get(purchase.categoryId) ?? {
+      grossCents: 0,
+      reimbursedCents: 0,
+      count: 0,
+      receipts: [],
+      adjustedAfterMonth: false,
+    };
+    const grossCents = Math.round(Math.abs(purchase.amount) * 100);
+    const matched = receiptsByPurchase.get(purchase.id) ?? [];
+    const receivedCents = matched.reduce(
+      (cents, receipt) => cents + Math.round(Math.abs(receipt.amount) * 100),
+      0,
+    );
+    total.grossCents += grossCents;
+    total.reimbursedCents += Math.min(receivedCents, grossCents);
+    total.count++;
+    total.receipts.push(...matched);
+    total.adjustedAfterMonth ||= matched.some(
+      (receipt) => getPurchaseMonth(receipt) > getPurchaseMonth(purchase),
+    );
+    totals.set(purchase.categoryId, total);
+  }
+  return totals;
+}
 
 export type BudgetGroup = Exclude<TransactionGroup, "income">;
+
+function projectCategorySpending(
+  month: string,
+  today: string,
+  netCents: number,
+) {
+  const currentMonth = today.slice(0, 7);
+  if (month > currentMonth) return null;
+  if (month < currentMonth) return netCents;
+  const monthEnd = new Date(`${month}-01T00:00:00Z`);
+  monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+  return Math.round(
+    (netCents * monthEnd.getUTCDate()) / Number(today.slice(8)),
+  );
+}
+
+export function calculateCategoryBudget(input: {
+  month: string;
+  today: string;
+  budgetCents: number | null;
+  grossCents: number;
+  reimbursedCents: number;
+}) {
+  const { month, today, budgetCents, grossCents, reimbursedCents } = input;
+  const netCents = grossCents - reimbursedCents;
+  const projectedCents = projectCategorySpending(month, today, netCents);
+  if (!budgetCents) {
+    return {
+      netCents,
+      projectedCents,
+      remainingCents: null,
+      usagePercentage: null,
+      status: "unset" as const,
+    };
+  }
+  const remainingCents = budgetCents - netCents;
+  const usagePercentage = Math.round((netCents * 10000) / budgetCents) / 100;
+  const nearBudget =
+    netCents * 5 >= budgetCents * 4 || (projectedCents ?? 0) > budgetCents;
+  const withinBudgetStatus = nearBudget ? "near" : "normal";
+  const status = remainingCents < 0 ? "over" : withinBudgetStatus;
+  return { netCents, projectedCents, remainingCents, usagePercentage, status };
+}
 
 export type BudgetGroupUsage = {
   exceededAmount: number;
@@ -96,7 +210,12 @@ export function sumBudgetUsageByGroup(
   transactions: Array<{
     amount: number;
     entryKind?:
-      "purchase" | "repayment" | "refund" | "reimbursement" | "transfer";
+      | "purchase"
+      | "repayment"
+      | "refund"
+      | "reimbursement"
+      | "income_refund"
+      | "transfer";
     group: TransactionGroup;
     id?: string;
     notes?: string | null;
@@ -107,6 +226,7 @@ export function sumBudgetUsageByGroup(
     (totals, transaction) => {
       if (
         transaction.group === "income" ||
+        transaction.entryKind === "income_refund" ||
         isRepaymentTransaction(transaction) ||
         transaction.notes?.includes("paused")
       ) {

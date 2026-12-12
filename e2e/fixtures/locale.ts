@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-type SupportedLocale = "en" | "pt-BR" | "zh-CN";
+export type SupportedLocale = "en" | "pt-BR" | "zh-CN";
 
 export async function initializeLocale(
   page: Page,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { calculateSafeToSpend } from "@/lib/finance/safe-to-spend";
 
 import {
   buildMonthlyReport,
@@ -64,6 +65,146 @@ function expense(overrides: Record<string, unknown> = {}) {
 }
 
 describe("buildMonthlyReport", () => {
+  it.each([0, 37, 95])(
+    "shows gross and net income independently for same-month receipts of %s",
+    (income) => {
+      const refund = expense({
+        id: "returned-rent",
+        categoryKey: "housing",
+        amount: -95,
+        entryKind: "income_refund",
+      });
+      const transactions = [
+        ...(income
+          ? [
+              expense({
+                id: "rent",
+                amount: income,
+                type: "income",
+                group: "income",
+              }),
+            ]
+          : []),
+        refund,
+        expense({ id: "groceries", amount: -20 }),
+      ];
+      const report = buildMonthlyReport(source({ transactions }));
+      expect(report.core).toMatchObject({
+        income,
+        grossIncome: income,
+        incomeRefunds: 95,
+        netIncome: income - 95,
+        grossExpenses: 20,
+        actualExpenses: 20,
+        reimbursedExpenses: 0,
+        netBalance: income - 115,
+        longTermSavings: 0,
+      });
+      expect(report.topExpenses.map(({ id }) => id)).toEqual(["groceries"]);
+      expect(report.spendingByCategory.map(({ key }) => key)).toEqual([
+        "data.category.food",
+      ]);
+
+      const budget = {
+        income,
+        spent: 20,
+        fixedCommitments: [],
+        futureReserves: 5,
+        longTermSavings: 0,
+      };
+      const legacy = calculateSafeToSpend({ ...budget, spent: 115 });
+      expect(
+        calculateSafeToSpend({ ...budget, incomeRefunds: 95 }).safeToSpend,
+      ).toBe(legacy.safeToSpend);
+      expect(
+        calculateSafeToSpend({
+          ...budget,
+          incomeRefunds: 95,
+          unprepaidDailySpent: 20,
+        }).safeToSpend,
+      ).toBe(legacy.safeToSpend);
+    },
+  );
+
+  it("keeps two card settlements out of savings and preserves purchase-month refunds and reimbursements", () => {
+    const purchase = expense({
+      id: "december-purchase",
+      date: "2026-12-01",
+      amount: -150,
+    });
+    const refund = expense({
+      id: "refund",
+      date: "2026-12-02",
+      amount: -10,
+      entryKind: "refund",
+    });
+    const reimbursement = expense({
+      id: "receipt",
+      date: "2026-12-02",
+      amount: 15,
+      type: "income",
+      entryKind: "reimbursement",
+      relatedTransactionId: purchase.id,
+    });
+    const saving = expense({
+      id: "real-savings",
+      amount: -12,
+      type: "saving",
+      group: "savings",
+    });
+    const december = source({
+      month: "2026-12",
+      transactions: [purchase, refund, reimbursement, saving],
+    });
+    const repayments = [
+      expense({
+        id: "partial-card-a",
+        amount: -90,
+        date: "2026-12-02",
+        type: "saving",
+        group: "savings",
+        entryKind: "repayment",
+      }),
+      expense({
+        id: "full-card-b",
+        amount: -45,
+        date: "2026-12-02",
+        type: "saving",
+        group: "savings",
+        notes: "invoice_advance:credit-card-invoice:card-b:2026-11",
+      }),
+    ];
+    const before = buildMonthlyReport(december);
+    const after = buildMonthlyReport({
+      ...december,
+      transactions: [...december.transactions, ...repayments],
+    });
+    expect(after.core).toEqual(before.core);
+    expect(after.core).toMatchObject({
+      income: 0,
+      grossExpenses: 140,
+      reimbursedExpenses: 15,
+      actualExpenses: 125,
+      longTermSavings: 12,
+      netBalance: -137,
+      safeToSpend: 900,
+    });
+    expect(after.spendingByCategory).toEqual(before.spendingByCategory);
+    const november = buildMonthlyReport(
+      source({
+        month: "2026-11",
+        transactions: [
+          expense({
+            id: "prior-card-purchase",
+            date: "2026-11-23",
+            amount: -45,
+          }),
+        ],
+      }),
+    );
+    expect(november.core.actualExpenses).toBe(45);
+  });
+
   it("keeps transactions on either side of an opening date in their month report", () => {
     const report = buildMonthlyReport(
       source({

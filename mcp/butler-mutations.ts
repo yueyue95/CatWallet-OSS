@@ -4,12 +4,17 @@ import {
   setAccountOpeningBalance,
 } from "@/lib/finance/account-balances";
 import {
+  changeCategoryBudget,
+  readCategoryBudget,
+} from "@/lib/finance/category-budgets";
+import {
   archiveGoal,
   createAccountTransferWithResult,
   createCategory,
   createGoal,
   createPaymentMethod,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   archiveCategory,
   deleteCategory,
   deleteInstallment,
@@ -99,11 +104,14 @@ function mapInvalidMutationInput(message: string) {
 function mapMutationError(error: unknown): McpToolError {
   if (error instanceof McpToolError) return error;
   const message = error instanceof Error ? error.message : "";
+  if (message.includes("Concurrent ledger change, retry the operation")) {
+    return new McpToolError("CONFLICT", "账本正在变更，请使用原幂等键重试。");
+  }
   if (/not found|does not belong|not owned/i.test(message)) {
     return new McpToolError("NOT_FOUND", "找不到属于当前账号的目标记录。");
   }
   if (
-    /already|cannot|history|reference|active|different|exists|archive|insufficient.*balance/i.test(
+    /already|cannot|conflict|history|reference|active|different|exists|archive|insufficient.*balance/i.test(
       message,
     )
   ) {
@@ -621,6 +629,53 @@ export async function createReimbursementMutation(
         context,
       );
       return { entityId: created.transactionId, result: created };
+    },
+  );
+}
+
+export async function createSharedExpenseMutation(
+  input: {
+    amount: number;
+    categoryId: string;
+    countsTowardFunMoney: boolean;
+    date: string;
+    description: string;
+    idempotencyKey: string;
+    members: Array<{
+      amount: number;
+      name: string;
+      notes?: string | null;
+      paymentAccountId?: string | null;
+      receivedDate?: string | null;
+      status: "pending" | "received";
+    }>;
+    notes?: string | null;
+    paymentAccountId: string;
+  },
+  context: AuthenticatedUserContext,
+) {
+  return runIdempotent(
+    context,
+    {
+      action: "create",
+      idempotencyKey: input.idempotencyKey,
+      payload: input,
+      toolName: "create_shared_expense",
+    },
+    async (entityId) => {
+      const created = await createSharedExpenseWithResult(
+        {
+          ...input,
+          idempotencyKey: entityId,
+          members: input.members.map((member) => ({
+            ...member,
+            paymentMethodId: member.paymentAccountId,
+          })),
+          paymentMethodId: input.paymentAccountId,
+        },
+        context,
+      );
+      return { entityId: created.sharedExpenseId, result: created };
     },
   );
 }
@@ -1405,6 +1460,52 @@ export async function setMonthlyBudgetMutation(
       };
     },
   );
+}
+
+export async function changeCategoryBudgetMutation(
+  input: {
+    categoryId: string;
+    month: string;
+    idempotencyKey: string;
+    amountCents?: number;
+  },
+  context: AuthenticatedUserContext,
+  today: string,
+) {
+  const toolName =
+    input.amountCents === undefined
+      ? "clear_category_budget"
+      : "set_category_budget";
+  try {
+    const output = await runIdempotent(
+      context,
+      {
+        action: "set",
+        idempotencyKey: input.idempotencyKey,
+        payload: input,
+        toolName,
+      },
+      async () => ({
+        entityId: input.categoryId,
+        result: await changeCategoryBudget(
+          context,
+          input,
+          input.amountCents ?? null,
+          today,
+        ),
+      }),
+    );
+    if (output.idempotencyResult !== "replayed") return output;
+    return {
+      ...output,
+      result: await readCategoryBudget(context, input, today),
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === "Category not found.") {
+      throw new McpToolError("NOT_FOUND", error.message);
+    }
+    throw error;
+  }
 }
 
 export async function setFunMoneyBudgetMutation(

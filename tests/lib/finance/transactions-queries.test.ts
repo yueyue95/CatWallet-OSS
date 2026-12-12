@@ -616,6 +616,125 @@ describe("getPaymentsDueData", () => {
     expect(result.summary.nextDueDate).not.toBeNull();
   });
 
+  it("does not keep a recorded fixed commitment payment in the due bills", async () => {
+    const commitmentId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const rows = [
+      txRow({
+        id: "tx-recorded-commitment-payment",
+        date: `${CURRENT_MONTH}-12`,
+        description: "Synthetic monthly obligation",
+        amount: 137.4,
+        entry_kind: "purchase",
+        fixed_commitment_id: commitmentId,
+        payment_method_id: pmBankId,
+        payment_methods: {
+          id: pmBankId,
+          name: "Synthetic bank",
+          type: "bank",
+          closing_day: null,
+          due_day: null,
+        },
+      }),
+    ];
+    const ctx = makeCtx([
+      qb({ data: rows, error: null }),
+      qb({ data: [], error: null }),
+      qb({ data: [], error: null }),
+    ]);
+    const result = await getPaymentsDueData(CURRENT_MONTH, ctx);
+
+    expect(result.bills).toEqual([]);
+    expect(result.summary.totalBills).toBe(0);
+    expect(result.summary.nextDueDate).toBeNull();
+  });
+
+  it("keeps unrelated bills while preserving reimbursement, installment, and transfer semantics", async () => {
+    const rows = [
+      txRow({
+        id: "tx-unrelated-bill",
+        date: `${CURRENT_MONTH}-10`,
+        description: "Synthetic utility bill",
+        amount: 82.15,
+        payment_method_id: pmBankId,
+        payment_methods: {
+          id: pmBankId,
+          name: "Synthetic bank",
+          type: "bank",
+          closing_day: null,
+          due_day: null,
+        },
+      }),
+      txRow({
+        id: "tx-installment-bill",
+        date: `${CURRENT_MONTH}-18`,
+        description: "Synthetic installment",
+        amount: 46.25,
+        installment_group_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        installment_number: 2,
+        installment_total: 6,
+        payment_method_id: pmBankId,
+        payment_methods: {
+          id: pmBankId,
+          name: "Synthetic bank",
+          type: "bank",
+          closing_day: null,
+          due_day: null,
+        },
+      }),
+      txRow({
+        id: "tx-reimbursement",
+        date: `${CURRENT_MONTH}-11`,
+        description: "Synthetic reimbursement",
+        amount: 20,
+        entry_kind: "reimbursement",
+        kind: "income",
+        related_transaction_id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        payment_method_id: pmBankId,
+        payment_methods: {
+          id: pmBankId,
+          name: "Synthetic bank",
+          type: "bank",
+          closing_day: null,
+          due_day: null,
+        },
+      }),
+      txRow({
+        id: "tx-transfer",
+        date: `${CURRENT_MONTH}-12`,
+        description: "Synthetic transfer",
+        amount: 90,
+        entry_kind: "transfer",
+        transfer_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        transfer_side: "out",
+        payment_method_id: pmBankId,
+        payment_methods: {
+          id: pmBankId,
+          name: "Synthetic bank",
+          type: "bank",
+          closing_day: null,
+          due_day: null,
+        },
+      }),
+    ];
+    const ctx = makeCtx([
+      qb({ data: rows, error: null }),
+      qb({ data: [], error: null }),
+      qb({ data: [], error: null }),
+    ]);
+    vi.mocked(ctx.supabase.rpc).mockResolvedValue({
+      data: [],
+      error: null,
+    } as never);
+
+    const result = await getPaymentsDueData(CURRENT_MONTH, ctx);
+
+    expect(result.bills.map((bill) => bill.id).sort()).toEqual([
+      "tx-installment-bill",
+      "tx-unrelated-bill",
+    ]);
+    expect(result.summary.totalBills).toBeCloseTo(128.4, 2);
+  });
+
   it("sorts multiple invoices by due date and marks a far-future bill as 'planned'", async () => {
     // ponytail: clamped to stay inside CURRENT_MONTH (getPaymentsDueData
     // filters by calendar month), narrower than a fixed +10 days near

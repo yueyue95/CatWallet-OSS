@@ -40,10 +40,10 @@ import { defaultReadModels } from "@/mcp/services";
 const runLocal = process.env.CATWALLET_RUN_LOCAL_LIFE_LEDGER_TESTS === "1";
 const localUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const secretKey = process.env.SUPABASE_SECRET_KEY ?? "";
 
 const admin = runLocal
-  ? createClient<Database>(localUrl, serviceRoleKey, {
+  ? createClient<Database>(localUrl, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
   : null;

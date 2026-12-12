@@ -16,6 +16,7 @@ import {
 } from "@/lib/crypto/field-encryption";
 import {
   getIncomeAmount,
+  getIncomeRefundAmount,
   getPersonalSpendingAmount,
 } from "@/lib/finance/transaction-semantics";
 import {
@@ -853,7 +854,12 @@ export async function getCatWalletDashboardData(
     id: string;
     kind: "income" | "expense" | "saving";
     entry_kind?:
-      "purchase" | "repayment" | "refund" | "reimbursement" | "transfer";
+      | "purchase"
+      | "repayment"
+      | "refund"
+      | "reimbursement"
+      | "income_refund"
+      | "transfer";
     installment_completed_at?: string | null;
     installment_group_id?: string | null;
     installment_number?: number | null;
@@ -1005,6 +1011,10 @@ export async function getCatWalletDashboardData(
       ],
       futureReserves,
       income: incomeUsed,
+      incomeRefunds: mappedTransactions.reduce(
+        (total, transaction) => total + getIncomeRefundAmount(transaction),
+        0,
+      ),
       incomeIsForecast: incomeUsesBudgetFallback,
       longTermSavings,
       monthlyReserve: futureReserves + longTermSavings,
@@ -1178,9 +1188,13 @@ function modeledInstallmentEnd(
   };
 }
 
-function isModeledInstallmentRetired(status: string, dueDate: string) {
+function isModeledInstallmentRetired(
+  status: string,
+  dueDate: string,
+  hasStatementBackedFuture: boolean,
+) {
   if (status === "completed") return true;
-  if (!dueDate) return false;
+  if (!dueDate || hasStatementBackedFuture) return false;
   return dueDate < new Date().toISOString().slice(0, 10);
 }
 
@@ -1217,7 +1231,12 @@ function toModeledInstallmentOverview(
     paidInstallments: storedPlan.current_installment,
     remainingAmount: computed.remainingAmount,
     remainingInstallments: computed.remainingInstallments,
-    retired: isModeledInstallmentRetired(storedPlan.status, end.dueDate),
+    retired: isModeledInstallmentRetired(
+      storedPlan.status,
+      end.dueDate,
+      occurrences.some(({ status }) => status === "statement_covered") &&
+        occurrences.some(({ status }) => status === "planned"),
+    ),
     retirementStartsMonth: end.dueDate
       ? nextMonth(end.dueDate.slice(0, 7))
       : "",

@@ -49,10 +49,16 @@ async function createFixture(label: string): Promise<UserFixture> {
   const signedIn = await client.auth.signInWithPassword({ email, password });
   if (signedIn.error) throw new Error("Local installment model sign-in failed");
 
-  const [category, paymentMethod] = await Promise.all([
-    client.from("categories").select("id").limit(1).single(),
-    client.from("payment_methods").select("id").limit(1).single(),
-  ]);
+  const category = await client
+    .from("categories")
+    .select("id")
+    .limit(1)
+    .single();
+  const paymentMethod = await client
+    .from("payment_methods")
+    .select("id")
+    .limit(1)
+    .single();
   if (
     category.error ||
     !category.data ||
@@ -91,11 +97,13 @@ describe.skipIf(!runLocal)("local installment plan model", () => {
     const localUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
     const parsed = new URL(localUrl);
     if (parsed.hostname !== "127.0.0.1" || parsed.port !== "56431")
-      throw new Error("Installment model integration is restricted to Dragg");
+      throw new Error(
+        "Installment model integration is restricted to CatWallet",
+      );
 
     admin = createClient<Database>(
       localUrl,
-      requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
+      requiredEnv("SUPABASE_SECRET_KEY"),
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
     userA = await createFixture("a");

@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 const port = process.env.E2E_PORT ?? "3000";
 const baseURL = `http://127.0.0.1:${port}`;
 const executablePath = process.env.E2E_CHROME_PATH;
+const webkit = process.env.E2E_BROWSER === "webkit";
+const desktop = devices[webkit ? "Desktop Safari" : "Desktop Chrome"];
 const webServerEnvironment = Object.fromEntries(
   Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
@@ -19,22 +21,22 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     baseURL,
-    launchOptions: executablePath ? { executablePath } : undefined,
+    launchOptions: executablePath && !webkit ? { executablePath } : undefined,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
   projects: [
     {
-      name: "chromium",
+      name: webkit ? "webkit" : "chromium",
       testIgnore: /(landing|auth)\.spec\.ts/,
       use: {
-        ...devices["Desktop Chrome"],
+        ...desktop,
       },
     },
     {
-      name: "chromium-unauthenticated",
+      name: webkit ? "webkit-unauthenticated" : "chromium-unauthenticated",
       testMatch: /(landing|auth)\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...desktop },
     },
   ],
   webServer: {

@@ -8,11 +8,12 @@ import { NavigationPrefetcher } from "@/components/dashboard/navigation-prefetch
 import { PageTransition } from "@/components/dashboard/page-transition";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { ensureEncryptedProfile } from "@/lib/auth/encrypted-profile";
-import { getStoredProfileName } from "@/lib/auth/profile";
+import { decryptField } from "@/lib/crypto/field-encryption";
+import { observePreviewRender } from "@/lib/supabase/preview-timing";
 import { requireAcceptedTerms } from "@/lib/auth/terms";
-import type {
-  AuthenticatedUserClaims,
-  AuthenticatedUserContext,
+import {
+  getUserContext,
+  type AuthenticatedUserContext,
 } from "@/lib/finance/transactions";
 import { createClient } from "@/lib/supabase/server";
 
@@ -122,32 +123,8 @@ interface AppShellProps {
   userContext?: AuthenticatedUserContext;
 }
 
-async function getShellUser(userContext?: AuthenticatedUserContext) {
-  if (userContext) {
-    return {
-      claims: userContext.claims,
-      supabase: userContext.supabase,
-      user: userContext.user,
-    };
-  }
-
-  const supabase = await createClient();
-  const [{ data: claimsData }, { data: userData }] = await Promise.all([
-    supabase.auth.getClaims(),
-    supabase.auth.getUser(),
-  ]);
-
-  return {
-    claims: claimsData?.claims as AuthenticatedUserClaims | undefined,
-    supabase,
-    user: userData?.user,
-  };
-}
-
-type ShellUserResult = Awaited<ReturnType<typeof getShellUser>>;
-
 function resolveUserName(
-  user: NonNullable<ShellUserResult["user"]>,
+  user: AuthenticatedUserContext["user"],
   userEmail: string,
   storedProfileName?: string | null,
 ) {
@@ -159,15 +136,15 @@ function resolveUserName(
   );
 }
 
-function resolveIdentityMetadata(user: NonNullable<ShellUserResult["user"]>) {
+function resolveIdentityMetadata(user: AuthenticatedUserContext["user"]) {
   return user.identities
     ?.map((identity) => identity.identity_data as Record<string, unknown>)
     .filter(Boolean);
 }
 
 function resolveDisplayIdentity(
-  user: NonNullable<ShellUserResult["user"]>,
-  claims: NonNullable<ShellUserResult["claims"]>,
+  user: AuthenticatedUserContext["user"],
+  claims: AuthenticatedUserContext["claims"],
   storedProfileName?: string | null,
 ) {
   const userEmail = user.email ?? claims.email ?? "";
@@ -196,29 +173,25 @@ export async function AppShell({
   children,
   userContext,
 }: Readonly<AppShellProps>) {
-  const { claims, supabase, user } = await getShellUser(userContext);
+  await observePreviewRender();
+  const { claims, supabase, user } = userContext ?? (await getUserContext());
 
-  if (!claims || !user) {
-    redirect("/");
-  }
-
-  await requireAcceptedTerms(supabase, user.id);
-
-  const storedProfileName = await getStoredProfileName(supabase, user.id);
+  const profile = await requireAcceptedTerms(supabase, user.id);
   const { userEmail, userName, initials, avatarUrl } = resolveDisplayIdentity(
     user,
     claims,
-    storedProfileName,
+    decryptField(profile.name),
   );
 
   await ensureEncryptedProfile(supabase, user.id, {
     email: userEmail,
     name: userName,
+    stored: profile,
   });
 
   return (
     <MobileNavVisibilityProvider>
-      <div className="flex min-h-screen bg-background">
+      <div className="catwallet-shell flex min-h-screen bg-background">
         <NavigationPrefetcher />
 
         <Sidebar
@@ -235,7 +208,7 @@ export async function AppShell({
             userAvatarUrl={avatarUrl}
             userName={userName}
           />
-          <div className="px-4 lg:px-8 py-4 lg:py-6 pb-24 lg:pb-8">
+          <div className="catwallet-page px-4 lg:px-8 py-4 lg:py-6 lg:pb-8">
             <PageTransition>{children}</PageTransition>
           </div>
         </main>

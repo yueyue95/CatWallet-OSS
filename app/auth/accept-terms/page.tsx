@@ -23,7 +23,7 @@ export default async function AcceptTermsPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-900 p-6">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
       <AcceptTermsForm acceptTermsAction={acceptTermsAction} />
     </main>
   );

@@ -18,8 +18,10 @@ import {
 } from "@/lib/finance/transactions";
 import {
   getIncomeAmount,
+  getIncomeRefundAmount,
   getPersonalSpendingAmount,
   getSpendingAmount,
+  isRepaymentTransaction,
 } from "@/lib/finance/transaction-semantics";
 
 export type MonthlyReportSource = {
@@ -53,6 +55,10 @@ export type MonthlyReport = {
     sinkingFundReserve: number;
     fixedCommitments: number;
     safeToSpend: number;
+    /** Gross income, retained for existing report and MCP consumers. */
+    grossIncome: number;
+    incomeRefunds: number;
+    netIncome: number;
     netBalance: number;
     funMoney: {
       budget: number;
@@ -103,7 +109,11 @@ function sum(values: number[]) {
 }
 
 function isLongTermSavings(transaction: Transaction) {
-  return transaction.type === "saving" || transaction.group === "savings";
+  return (
+    !isRepaymentTransaction(transaction) &&
+    transaction.entryKind !== "income_refund" &&
+    (transaction.type === "saving" || transaction.group === "savings")
+  );
 }
 
 function monthOf(value: string) {
@@ -141,6 +151,8 @@ export function buildMonthlyReport(source: MonthlyReportSource): MonthlyReport {
   const income = sum(
     source.transactions.map((transaction) => getIncomeAmount(transaction)),
   );
+  const incomeRefunds = sum(source.transactions.map(getIncomeRefundAmount));
+  const netIncome = sum([income, -incomeRefunds]);
   const grossExpenses = sum(
     expenses.map((transaction) => getSpendingAmount(transaction)),
   );
@@ -217,9 +229,12 @@ export function buildMonthlyReport(source: MonthlyReportSource): MonthlyReport {
         spent: source.funMoney.spent,
       },
       income,
+      grossIncome: income,
+      incomeRefunds,
+      netIncome,
       longTermSavings,
       netBalance: Number(
-        (income - actualExpenses - longTermSavings).toFixed(2),
+        (netIncome - actualExpenses - longTermSavings).toFixed(2),
       ),
       safeToSpend: source.dashboard.safeToSpend.safeToSpend,
       reimbursedExpenses,
@@ -302,13 +317,22 @@ export function buildMonthlyReport(source: MonthlyReportSource): MonthlyReport {
 export async function getMonthlyReport(
   userId: string,
   month: string,
-  userContext?: AuthenticatedUserContext,
+  userContext?:
+    | AuthenticatedUserContext
+    | {
+        context: AuthenticatedUserContext;
+        dashboard: Promise<CatWalletDashboardData>;
+      },
 ): Promise<MonthlyReport> {
   if (!/^\d{4}-\d{2}$/.test(month)) {
     throw new Error("Month is invalid.");
   }
 
-  const context = userContext ?? (await getUserContext());
+  const provided =
+    userContext && "context" in userContext ? userContext : undefined;
+  const context = (provided?.context ??
+    userContext ??
+    (await getUserContext())) as AuthenticatedUserContext;
   if (context.userId !== userId) {
     throw new Error("User context does not match the requested report owner.");
   }
@@ -316,7 +340,7 @@ export async function getMonthlyReport(
   const [transactions, dashboard, funMoney, installments, coolingItems] =
     await Promise.all([
       listTransactions({ month, userContext: context }),
-      getCatWalletDashboardData(month, context),
+      provided?.dashboard ?? getCatWalletDashboardData(month, context),
       getFunMoneyOverview(month, context),
       getInstallmentOverview(context),
       listCoolingItems(context),

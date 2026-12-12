@@ -164,6 +164,7 @@ function getInvoicePurchases(options: {
         transaction.paymentMethodType === "credit" &&
         transaction.type === "expense" &&
         !isRepaymentTransaction(transaction) &&
+        transaction.entryKind !== "income_refund" &&
         (transaction.advancedToMonth
           ? transaction.advancedToMonth === month
           : transaction.date >= cycle.startsAt &&

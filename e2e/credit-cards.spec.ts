@@ -1,4 +1,7 @@
 import { expect, test } from "./fixtures/authenticated-test";
+import { expectRecordedExpense, recordExpense } from "./fixtures/expense-entry";
+
+test.use({ timezoneId: "UTC" });
 
 test("creates a credit card payment method and uses it in a transaction", async ({
   page,
@@ -13,10 +16,8 @@ test("creates a credit card payment method and uses it in a transaction", async 
   // day this suite runs on.
   const now = new Date();
   const lastDayOfMonth = new Date(
-    now.getFullYear(),
-    now.getMonth() + 1,
-    0,
-  ).getDate();
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
+  ).getUTCDate();
   const cycleDay = String(lastDayOfMonth);
 
   await page.goto("/payments");
@@ -46,14 +47,11 @@ test("creates a credit card payment method and uses it in a transaction", async 
   await expect(cardEntry.getByText(/Limit:/)).toBeVisible();
 
   // Use the new credit card in a transaction
-  await page.goto("/transactions");
-  await page.getByRole("button", { name: "Add Transaction" }).click();
-
-  const txDialog = page.getByRole("dialog");
-  await txDialog.locator("#amount").pressSequentially("15000");
-  await txDialog.getByText("More options", { exact: true }).click();
-  await txDialog.getByLabel("Description", { exact: true }).fill(description);
-  await txDialog.getByRole("button", { name: cardName, exact: true }).click();
+  const txDialog = await recordExpense(page, {
+    cents: "15000",
+    account: cardName,
+    description,
+  });
 
   await expect(
     txDialog.getByLabel("Installment", { exact: false }),
@@ -61,8 +59,13 @@ test("creates a credit card payment method and uses it in a transaction", async 
 
   await txDialog.getByRole("button", { name: "Save transaction" }).click();
 
+  await expectRecordedExpense(page, description);
+
+  await page.goto("/payments");
+  await cardEntry.click();
+  const details = page.getByRole("dialog");
   await expect(
-    page.getByText("Transaction recorded successfully!"),
+    details.getByText("Related purchases", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(description, { exact: true })).toBeVisible();
+  await expect(details.getByText(description, { exact: true })).toBeVisible();
 });

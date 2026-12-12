@@ -158,6 +158,32 @@ export type Database = {
         };
         Relationships: [];
       };
+      category_budgets: {
+        Row: {
+          user_id: string;
+          month: string;
+          category_id: string;
+          amount_cents: number;
+          deleted_at: string | null;
+        };
+        Insert: {
+          user_id?: string;
+          month: string;
+          category_id: string;
+          amount_cents: number;
+          deleted_at?: string | null;
+        };
+        Update: { amount_cents?: number; deleted_at?: string | null };
+        Relationships: [
+          {
+            foreignKeyName: "category_budgets_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       cooling_items: {
         Row: {
           added_at: string;
@@ -324,6 +350,8 @@ export type Database = {
       };
       installment_occurrences: {
         Row: {
+          statement_entry_id: string | null;
+          prior_due_date: string | null;
           amount: number;
           created_at: string;
           deleted_at: string | null;
@@ -339,6 +367,8 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          statement_entry_id?: string | null;
+          prior_due_date?: string | null;
           amount: number;
           created_at?: string;
           deleted_at?: string | null;
@@ -354,6 +384,8 @@ export type Database = {
           user_id?: string;
         };
         Update: {
+          statement_entry_id?: string | null;
+          prior_due_date?: string | null;
           amount?: number;
           created_at?: string;
           deleted_at?: string | null;
@@ -387,6 +419,7 @@ export type Database = {
       };
       installment_plans: {
         Row: {
+          financed_purchase_id: string | null;
           amount_mode: string;
           category_id: string;
           completed_at: string | null;
@@ -411,6 +444,7 @@ export type Database = {
           version: number;
         };
         Insert: {
+          financed_purchase_id?: string | null;
           amount_mode: string;
           category_id: string;
           completed_at?: string | null;
@@ -435,6 +469,7 @@ export type Database = {
           version?: number;
         };
         Update: {
+          financed_purchase_id?: string | null;
           amount_mode?: string;
           category_id?: string;
           completed_at?: string | null;
@@ -671,6 +706,177 @@ export type Database = {
         };
         Relationships: [];
       };
+      reconciliation_batches: {
+        Row: {
+          account_id: string;
+          created_at: string;
+          currency: string;
+          financial_plan: string | null;
+          financial_plan_signature: string | null;
+          id: string;
+          ledger_fingerprint: string;
+          period_end: string;
+          period_start: string;
+          source_fingerprint: string;
+          status: string;
+          user_id: string;
+        };
+        Insert: {
+          account_id: string;
+          created_at?: string;
+          currency: string;
+          financial_plan?: string | null;
+          financial_plan_signature?: string | null;
+          id?: string;
+          ledger_fingerprint: string;
+          period_end: string;
+          period_start: string;
+          source_fingerprint: string;
+          status?: string;
+          user_id: string;
+        };
+        Update: {
+          account_id?: string;
+          created_at?: string;
+          currency?: string;
+          financial_plan?: string | null;
+          financial_plan_signature?: string | null;
+          id?: string;
+          ledger_fingerprint?: string;
+          period_end?: string;
+          period_start?: string;
+          source_fingerprint?: string;
+          status?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      reconciliation_events: {
+        Row: {
+          action: string;
+          batch_id: string;
+          created_at: string;
+          id: string;
+          key_hash: string;
+          plan_hash: string;
+          receipt: Json;
+          user_id: string;
+        };
+        Insert: {
+          action: string;
+          batch_id: string;
+          created_at?: string;
+          id?: string;
+          key_hash: string;
+          plan_hash: string;
+          receipt: Json;
+          user_id: string;
+        };
+        Update: {
+          action?: string;
+          batch_id?: string;
+          created_at?: string;
+          id?: string;
+          key_hash?: string;
+          plan_hash?: string;
+          receipt?: Json;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reconciliation_events_user_id_batch_id_fkey";
+            columns: ["user_id", "batch_id"];
+            isOneToOne: false;
+            referencedRelation: "reconciliation_batches";
+            referencedColumns: ["user_id", "id"];
+          },
+        ];
+      };
+      reconciliation_lines: {
+        Row: {
+          action: string;
+          batch_id: string;
+          expected_revision: number | null;
+          id: string;
+          position: number;
+          proposed: Json;
+          reason: string | null;
+          source_key: string;
+          transaction_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          action: string;
+          batch_id: string;
+          expected_revision?: number | null;
+          id?: string;
+          position: number;
+          proposed: Json;
+          reason?: string | null;
+          source_key: string;
+          transaction_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          action?: string;
+          batch_id?: string;
+          expected_revision?: number | null;
+          id?: string;
+          position?: number;
+          proposed?: Json;
+          reason?: string | null;
+          source_key?: string;
+          transaction_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reconciliation_lines_user_id_batch_id_fkey";
+            columns: ["user_id", "batch_id"];
+            isOneToOne: false;
+            referencedRelation: "reconciliation_batches";
+            referencedColumns: ["user_id", "id"];
+          },
+        ];
+      };
+      reconciliation_links: {
+        Row: {
+          account_id: string;
+          batch_id: string;
+          id: string;
+          removed_at: string | null;
+          source_key: string;
+          transaction_id: string;
+          user_id: string;
+        };
+        Insert: {
+          account_id: string;
+          batch_id: string;
+          id?: string;
+          removed_at?: string | null;
+          source_key: string;
+          transaction_id: string;
+          user_id: string;
+        };
+        Update: {
+          account_id?: string;
+          batch_id?: string;
+          id?: string;
+          removed_at?: string | null;
+          source_key?: string;
+          transaction_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reconciliation_links_user_id_batch_id_fkey";
+            columns: ["user_id", "batch_id"];
+            isOneToOne: false;
+            referencedRelation: "reconciliation_batches";
+            referencedColumns: ["user_id", "id"];
+          },
+        ];
+      };
       sinking_funds: {
         Row: {
           created_at: string;
@@ -794,6 +1000,172 @@ export type Database = {
         };
         Relationships: [];
       };
+      shared_expense_audit_events: {
+        Row: {
+          action: string;
+          created_at: string;
+          id: number;
+          member_id: string | null;
+          request_fingerprint: string;
+          shared_expense_id: string;
+          transaction_id: string;
+          user_id: string;
+        };
+        Insert: {
+          action: string;
+          created_at?: string;
+          id?: never;
+          member_id?: string | null;
+          request_fingerprint: string;
+          shared_expense_id: string;
+          transaction_id: string;
+          user_id: string;
+        };
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "shared_expense_audit_events_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: false;
+            referencedRelation: "shared_expense_members";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shared_expense_audit_events_shared_expense_id_fkey";
+            columns: ["shared_expense_id"];
+            isOneToOne: false;
+            referencedRelation: "shared_expenses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shared_expense_audit_events_transaction_id_fkey";
+            columns: ["transaction_id"];
+            isOneToOne: false;
+            referencedRelation: "transactions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      shared_expense_members: {
+        Row: {
+          amount: number;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          notes: string | null;
+          receive_idempotency_key: string | null;
+          receive_request_fingerprint: string | null;
+          received_at: string | null;
+          reimbursement_payment_method_id: string | null;
+          reimbursement_transaction_id: string | null;
+          shared_expense_id: string;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          amount: number;
+          created_at?: string;
+          deleted_at?: string | null;
+          id: string;
+          name: string;
+          notes?: string | null;
+          receive_idempotency_key?: string | null;
+          receive_request_fingerprint?: string | null;
+          received_at?: string | null;
+          reimbursement_payment_method_id?: string | null;
+          reimbursement_transaction_id?: string | null;
+          shared_expense_id: string;
+          status: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name?: string;
+          notes?: string | null;
+          receive_idempotency_key?: string | null;
+          receive_request_fingerprint?: string | null;
+          received_at?: string | null;
+          reimbursement_payment_method_id?: string | null;
+          reimbursement_transaction_id?: string | null;
+          shared_expense_id?: string;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "shared_expense_members_reimbursement_payment_method_id_fkey";
+            columns: ["reimbursement_payment_method_id"];
+            isOneToOne: false;
+            referencedRelation: "payment_methods";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shared_expense_members_reimbursement_transaction_id_fkey";
+            columns: ["reimbursement_transaction_id"];
+            isOneToOne: true;
+            referencedRelation: "transactions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "shared_expense_members_shared_expense_id_fkey";
+            columns: ["shared_expense_id"];
+            isOneToOne: false;
+            referencedRelation: "shared_expenses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      shared_expenses: {
+        Row: {
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          idempotency_key: string;
+          original_transaction_id: string;
+          request_fingerprint: string;
+          revision: number;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id: string;
+          idempotency_key: string;
+          original_transaction_id: string;
+          request_fingerprint: string;
+          revision?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          idempotency_key?: string;
+          original_transaction_id?: string;
+          request_fingerprint?: string;
+          revision?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "shared_expenses_original_transaction_id_fkey";
+            columns: ["original_transaction_id"];
+            isOneToOne: false;
+            referencedRelation: "transactions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       transactions: {
         Row: {
           advanced_at: string | null;
@@ -820,6 +1192,7 @@ export type Database = {
           kind: string;
           notes: string | null;
           payment_method_id: string | null;
+          reconciliation_revision: number;
           related_invoice_id: string | null;
           related_transaction_id: string | null;
           transfer_id: string | null;
@@ -852,6 +1225,7 @@ export type Database = {
           kind: string;
           notes?: string | null;
           payment_method_id?: string | null;
+          reconciliation_revision?: number;
           related_invoice_id?: string | null;
           related_transaction_id?: string | null;
           transfer_id?: string | null;
@@ -884,6 +1258,7 @@ export type Database = {
           kind?: string;
           notes?: string | null;
           payment_method_id?: string | null;
+          reconciliation_revision?: number;
           related_invoice_id?: string | null;
           related_transaction_id?: string | null;
           transfer_id?: string | null;
@@ -1009,6 +1384,48 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      apply_reconciliation: {
+        Args: { p_batch_id: string; p_key_hash: string };
+        Returns: Json;
+      };
+      capture_reconciliation_revision: {
+        Args: { p_end: string; p_start: string };
+        Returns: string;
+      };
+      reverse_reconciliation: {
+        Args: { p_action: string; p_batch_id: string; p_key_hash: string };
+        Returns: Json;
+      };
+      stage_reconciliation: {
+        Args: {
+          p_account_id: string;
+          p_financial_plan?: string;
+          p_financial_plan_signature?: string;
+          p_ledger_fingerprint: string;
+          p_lines: Json;
+          p_period_end: string;
+          p_period_start: string;
+          p_source_fingerprint: string;
+        };
+        Returns: string;
+      };
+      verify_reconciliation: {
+        Args: {
+          p_batch_id: string;
+          p_key_hash: string;
+          p_proof: string;
+          p_signature: string;
+        };
+        Returns: Json;
+      };
+      set_category_budget: {
+        Args: {
+          p_month: string;
+          p_category_id: string;
+          p_amount_cents: number;
+        };
+        Returns: undefined;
+      };
       add_goal_funds: {
         Args: { p_amount: number; p_goal_id: string; p_user_id: string };
         Returns: boolean;
@@ -1062,6 +1479,17 @@ export type Database = {
           replayed: boolean;
         }[];
       };
+      create_income_refund: {
+        Args: {
+          p_idempotency_key: string;
+          p_original_transaction_id: string;
+          p_description: string;
+          p_amount: number;
+          p_date: string;
+          p_payment_method_id: string;
+        };
+        Returns: { created_transaction_id: string; replayed: boolean }[];
+      };
       create_reimbursement: {
         Args: {
           p_amount: number;
@@ -1076,6 +1504,42 @@ export type Database = {
         Returns: {
           created_transaction_id: string;
           replayed: boolean;
+        }[];
+      };
+      create_shared_expense: {
+        Args: {
+          p_amount: number;
+          p_category_id: string;
+          p_counts_toward_fun_money: boolean;
+          p_date: string;
+          p_description: string;
+          p_idempotency_key: string;
+          p_members: Json;
+          p_notes: string | null;
+          p_original_transaction_id: string;
+          p_payment_method_id: string;
+          p_request_fingerprint: string;
+          p_shared_expense_id: string;
+        };
+        Returns: {
+          created_shared_expense_id: string;
+          created_transaction_id: string;
+          replayed: boolean;
+        }[];
+      };
+      get_transaction_reimbursement_context: {
+        Args: { p_transaction_ids: string[] };
+        Returns: {
+          gross_amount: number;
+          members: Json;
+          net_amount: number;
+          original_amount: number;
+          original_description: string;
+          original_transaction_id: string;
+          pending_amount: number;
+          reimbursed_amount: number;
+          reimbursement_group_id: string | null;
+          transaction_id: string;
         }[];
       };
       delete_installment: {
@@ -1099,6 +1563,22 @@ export type Database = {
           p_note: string | null;
         };
         Returns: number;
+      };
+      receive_shared_expense_member: {
+        Args: {
+          p_description: string;
+          p_idempotency_key: string;
+          p_member_id: string;
+          p_notes: string | null;
+          p_payment_method_id: string;
+          p_received_at: string;
+          p_reimbursement_transaction_id: string;
+          p_request_fingerprint: string;
+        };
+        Returns: {
+          created_transaction_id: string;
+          replayed: boolean;
+        }[];
       };
       record_sinking_fund_entry: {
         Args: {
@@ -1155,6 +1635,57 @@ export type Database = {
           p_transfer_id: string;
         };
         Returns: number;
+      };
+      reconcile_financed_installment_charge: {
+        Args: {
+          p_plan: string;
+          p_number: number;
+          p_version: number;
+          p_amount: number;
+          p_bank_date: string;
+          p_bank_reference: string;
+          p_billed: boolean;
+        };
+        Returns: number;
+      };
+      recover_final_installment: {
+        Args: {
+          p_plan: string;
+          p_version: number;
+          p_statement: string;
+          p_due: string;
+          p_recovered: boolean;
+        };
+        Returns: number;
+      };
+      register_financed_installment: {
+        Args: {
+          p_plan: string;
+          p_purchase: string;
+          p_statement: string;
+          p_amount: number;
+          p_first: string;
+          p_second: string;
+          p_third: string;
+          p_active: boolean;
+          p_version: number;
+        };
+        Returns: string;
+      };
+      progress_installment_pair: {
+        Args: {
+          p_action: string;
+          p_base_version: number;
+          p_charge: string;
+          p_charge_amount: number;
+          p_charge_date: string;
+          p_existing: string;
+          p_existing_revision: number;
+          p_plan: string;
+          p_previous: number;
+          p_version: number;
+        };
+        Returns: Json;
       };
       save_installment_retirement_allocations: {
         Args: {

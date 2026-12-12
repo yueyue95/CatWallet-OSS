@@ -106,7 +106,7 @@ async function stabilizePage(page: Page): Promise<void> {
         caret-color: transparent !important;
       }
       ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }
-      [data-sonner-toaster] { display: none !important; }
+      nextjs-portal, [data-sonner-toaster] { display: none !important; }
     `,
   });
 }
@@ -130,7 +130,10 @@ async function captureStableScreenshot(
       return;
     }
 
-    await page.waitForTimeout(100);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
   }
 
   throw new Error(`Screenshot did not stabilize: ${output}`);
@@ -169,11 +172,11 @@ async function captureTarget(
   const url = new URL(target.route, APP_URL);
   url.searchParams.set("month", "2026-09");
   console.log(`Capturing ${target.locale}: ${target.route}`);
-  await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  await page.goto(url.href, { waitUntil: "networkidle" });
   await page.evaluate((locale) => {
     localStorage.setItem("catwallet-locale", locale);
   }, target.locale);
-  await page.reload({ waitUntil: "networkidle" });
+
   await stabilizePage(page);
   try {
     await page.waitForFunction(
@@ -201,6 +204,18 @@ async function captureTarget(
     .waitFor({ state: "visible", timeout: 5_000 })
     .catch(() => undefined);
 
+  if (target.route === "/budgets") {
+    const food = page.getByRole("heading", {
+      level: 3,
+      name: target.locale === "zh-CN" ? /^食品/ : /^Food/,
+    });
+    await food.evaluate((element) =>
+      element
+        .closest("article")
+        ?.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+  }
+
   const visibleText = await page.locator("body").innerText();
   const unsafePattern = FORBIDDEN_VISIBLE_TEXT.find((pattern) =>
     pattern.test(visibleText),
@@ -221,7 +236,13 @@ async function captureTarget(
 async function createContactSheet(browser: Browser): Promise<void> {
   const images = await Promise.all(
     screenshotTargets.map(async (target) => ({
-      label: target.relativePath.replace("docs/images/demo/", ""),
+      label:
+        target.locale +
+        " · " +
+        target.route.slice(1) +
+        " · " +
+        target.viewport.width +
+        " px",
       source: `data:image/png;base64,${(
         await readFile(resolve(target.relativePath))
       ).toString("base64")}`,
@@ -231,12 +252,12 @@ async function createContactSheet(browser: Browser): Promise<void> {
     viewport: { width: 1600, height: 1000 },
   });
   await page.setContent(`<!doctype html><html><head><style>
-    body{margin:0;padding:24px;background:#101312;color:#f7faf8;font:16px system-ui,sans-serif}
+    body{margin:0;padding:24px;background:#fff8fb;color:#4a303b;font:16px system-ui,sans-serif}
     h1{margin:0 0 20px;font-size:28px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-    figure{margin:0;background:#1b211e;border:1px solid #33413a;border-radius:14px;padding:12px}
-    img{display:block;width:100%;height:440px;object-fit:contain;border-radius:8px;background:#0b0d0e}
-    figcaption{padding:10px 2px 0;color:#c9d4ce;font:13px ui-monospace,monospace}
-  </style></head><body><h1>CatWallet deterministic demo screenshots</h1><div class="grid">
+    figure{margin:0;background:#fffdfE;border:1px solid #f3d9e4;border-radius:14px;padding:12px}
+    img{display:block;width:100%;height:440px;object-fit:contain;border-radius:8px;background:#fff0f6}
+    figcaption{padding:10px 2px 0;color:#9c3f68;font:13px ui-monospace,monospace}
+  </style></head><body><h1>CatWallet · Guardian Cat   /   猫猫钱包</h1><div class="grid">
     ${images.map((image) => `<figure><img src="${image.source}" alt=""><figcaption>${image.label}</figcaption></figure>`).join("")}
   </div></body></html>`);
   await page.screenshot({
@@ -300,7 +321,7 @@ async function main(): Promise<void> {
     }
     await createContactSheet(browser);
     await writeFile(resolve(".demo/screenshots.complete"), "ok\n", "utf8");
-    console.log("Created ten demo screenshots and the contact sheet.");
+    console.log("Created twelve demo screenshots and the contact sheet.");
   } finally {
     await browser?.close();
     server.kill();

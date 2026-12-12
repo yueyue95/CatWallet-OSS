@@ -82,7 +82,10 @@ function services(): McpReadModels {
         actualExpenses: 300,
         fixedCommitments: 500,
         funMoney: { budget: 300, percentage: 16.67, remaining: 250, spent: 50 },
-        income: 2000,
+        income: 2100,
+        grossIncome: 2100,
+        incomeRefunds: 100,
+        netIncome: 2000,
         longTermSavings: 200,
         netBalance: 1500,
         safeToSpend: 900,
@@ -185,6 +188,7 @@ describe("CatWallet read-only MCP tools", () => {
       "delete_account_transfer",
       "restore_account_transfer",
       "create_reimbursement",
+      "create_shared_expense",
       "create_transaction",
       "create_payment_account",
       "update_payment_account",
@@ -223,6 +227,15 @@ describe("CatWallet read-only MCP tools", () => {
       "get_transaction_import_batch",
       "undo_transaction_import",
       "restore_transaction_import",
+      "list_category_budgets",
+      "set_category_budget",
+      "clear_category_budget",
+      "preview_reconciliation",
+      "get_reconciliation",
+      "apply_reconciliation",
+      "verify_reconciliation",
+      "undo_reconciliation",
+      "restore_reconciliation",
     ]);
     const importTool = result.tools.find(
       (tool) => tool.name === "import_transactions",
@@ -412,7 +425,14 @@ describe("CatWallet read-only MCP tools", () => {
     });
     expect(report).toMatchObject({
       month: "2026-09",
-      core: { netBalance: 1500, safeToSpend: 900 },
+      core: {
+        income: 2100,
+        grossIncome: 2100,
+        incomeRefunds: 100,
+        netIncome: 2000,
+        netBalance: 1500,
+        safeToSpend: 900,
+      },
     });
     expect(report.core).not.toHaveProperty("cashflowShortfall");
   });
@@ -660,6 +680,80 @@ describe("CatWallet read-only MCP tools", () => {
       }),
       expect.objectContaining({ userId: USER_A }),
     );
+  });
+
+  it("adds explicit reimbursement semantics without changing legacy type fields", async () => {
+    const readModels = services();
+    vi.mocked(readModels.listTransactions).mockResolvedValue([
+      {
+        amount: 1.5,
+        categoryKey: "income",
+        date: "2026-09-02",
+        descriptionKey: "Alice reimbursement",
+        entryKind: "reimbursement",
+        group: "income",
+        icon: "receipt",
+        id: "33333333-3333-4333-8333-333333333331",
+        originalExpenseSummary: {
+          amount: 9.5,
+          description: "Breakfast",
+          id: "33333333-3333-4333-8333-333333333330",
+        },
+        relatedTransactionId: "33333333-3333-4333-8333-333333333330",
+        reimbursementGroupId: "55555555-5555-4555-8555-555555555555",
+        reimbursementSummary: {
+          grossAmount: 9.5,
+          netAmount: 3.5,
+          pendingAmount: 0,
+          reimbursedAmount: 6,
+        },
+        type: "income",
+      },
+      {
+        amount: 100,
+        categoryKey: "income",
+        date: "2026-09-03",
+        descriptionKey: "Salary",
+        entryKind: "purchase",
+        group: "income",
+        icon: "receipt",
+        id: "33333333-3333-4333-8333-333333333332",
+        type: "income",
+      },
+    ] as Transaction[]);
+    const { client } = await connectServer(readModels);
+
+    const result = await client.callTool({
+      name: "list_transactions",
+      arguments: { month: "2026-09" },
+    });
+    const data = responseData(result) as {
+      items: Array<Record<string, unknown>>;
+    };
+
+    expect(data.items[0]).toMatchObject({
+      category: "income",
+      grossAmount: 9.5,
+      isReimbursement: true,
+      netExpense: 3.5,
+      originalAmount: 9.5,
+      originalTransactionId: "33333333-3333-4333-8333-333333333330",
+      pendingAmount: 0,
+      reimbursedAmount: 6,
+      reimbursementGroupId: "55555555-5555-4555-8555-555555555555",
+      transactionKind: "reimbursement",
+      type: "income",
+    });
+    expect(data.items[0].originalExpense).toEqual({
+      amount: 9.5,
+      description: "Breakfast",
+      id: "33333333-3333-4333-8333-333333333330",
+    });
+    expect(data.items[1]).toMatchObject({
+      isReimbursement: false,
+      transactionKind: "ordinary_income",
+      type: "income",
+    });
   });
 
   it("rejects a caller-supplied userId instead of allowing cross-user selection", async () => {

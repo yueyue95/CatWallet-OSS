@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { GuardianPreferencesProvider } from "@/components/guardian-preferences";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { LanguageProvider } from "@/lib/i18n";
@@ -72,23 +73,22 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: "/catwallet-icon.svg",
+        url: "/guardian-cat-app.svg",
         type: "image/svg+xml",
       },
     ],
-    apple: "/catwallet-icon.svg",
+    apple: "/guardian-cat-180.png",
   },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFF9F1" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0D0E" },
+    { media: "(prefers-color-scheme: light)", color: "#FFF8FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#281923" },
   ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  viewportFit: "cover",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("catwallet-theme");var d=t==="dark"||t==="light"?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
@@ -142,7 +142,9 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <LanguageProvider>
-            {children}
+            <GuardianPreferencesProvider>
+              {children}
+            </GuardianPreferencesProvider>
             <Toaster richColors position="top-right" />
           </LanguageProvider>
         </ThemeProvider>

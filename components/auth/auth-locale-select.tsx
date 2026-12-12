@@ -30,7 +30,7 @@ export function AuthLocaleSelect() {
     >
       <SelectTrigger
         aria-label={t("screen.settings.language")}
-        className="h-9 w-[7.5rem] border-white/10 bg-zinc-900/80 text-white"
+        className="h-9 w-[7.5rem] border-input bg-background text-foreground"
       >
         <SelectValue />
       </SelectTrigger>

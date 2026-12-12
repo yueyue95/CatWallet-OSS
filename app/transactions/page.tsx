@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/dashboard/app-shell";
+import { LedgerNavigation } from "@/components/dashboard/ledger-navigation";
 import { TransactionsScreen } from "@/components/dashboard/transactions-screen";
 import { TransactionCenterShortcuts } from "@/components/dashboard/transaction-center-shortcuts";
 import { listFixedCommitments } from "@/lib/finance/catwallet";
@@ -15,6 +16,8 @@ import {
   advanceInstallmentsAction,
   createTransactionAction,
   createReimbursementAction,
+  createSharedExpenseAction,
+  receiveSharedExpenseMemberAction,
   deleteInstallmentsAction,
   deleteAccountTransferAction,
   deleteSubscriptionOccurrencesAction,
@@ -137,7 +140,8 @@ export default async function TransactionsPage({
   } = await getTransactionsPageData(selectedMonth, showPrevious, userContext);
 
   return (
-    <AppShell>
+    <AppShell userContext={userContext}>
+      <LedgerNavigation view="transactions" />
       <TransactionCenterShortcuts />
       <TransactionsScreen
         accountTransfers={accountTransfers}
@@ -148,6 +152,8 @@ export default async function TransactionsPage({
         createTransactionAction={createTransactionAction}
         createAccountTransferAction={createAccountTransferAction}
         createReimbursementAction={createReimbursementAction}
+        createSharedExpenseAction={createSharedExpenseAction}
+        receiveSharedExpenseMemberAction={receiveSharedExpenseMemberAction}
         advanceInstallmentsAction={advanceInstallmentsAction}
         deleteInstallmentsAction={deleteInstallmentsAction}
         deleteAccountTransferAction={deleteAccountTransferAction}

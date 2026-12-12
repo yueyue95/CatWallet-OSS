@@ -537,6 +537,77 @@ export const createReimbursementSchema = z
   })
   .strict();
 
+const sharedExpenseAmount = z
+  .number()
+  .finite()
+  .min(0.01, "amount must be at least RM0.01")
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7,
+    "amount must use at most 2 decimal places",
+  );
+
+const sharedExpenseMemberSchema = z
+  .object({
+    amount: sharedExpenseAmount,
+    name: z.string().trim().min(1).max(160),
+    notes: z.string().trim().max(500).nullable().optional(),
+    paymentAccountId: z.string().uuid().nullable().optional(),
+    receivedDate: date.nullable().optional(),
+    status: z.enum(["pending", "received"]),
+  })
+  .strict()
+  .superRefine((member, context) => {
+    const hasReceipt = Boolean(member.paymentAccountId || member.receivedDate);
+    if (member.status === "received" && !member.paymentAccountId) {
+      context.addIssue({
+        code: "custom",
+        message: "received members require paymentAccountId",
+        path: ["paymentAccountId"],
+      });
+    }
+    if (member.status === "received" && !member.receivedDate) {
+      context.addIssue({
+        code: "custom",
+        message: "received members require receivedDate",
+        path: ["receivedDate"],
+      });
+    }
+    if (member.status === "pending" && hasReceipt) {
+      context.addIssue({
+        code: "custom",
+        message: "pending members cannot have receipt details",
+        path: ["status"],
+      });
+    }
+  });
+
+export const createSharedExpenseSchema = z
+  .object({
+    amount: sharedExpenseAmount,
+    categoryId: z.string().uuid(),
+    countsTowardFunMoney: z.boolean().default(false),
+    date,
+    description: z.string().trim().min(1).max(160),
+    idempotencyKey,
+    members: z.array(sharedExpenseMemberSchema).min(1).max(50),
+    notes: z.string().trim().max(500).nullable().optional(),
+    paymentAccountId: z.string().uuid(),
+  })
+  .strict()
+  .superRefine((input, context) => {
+    const memberTotal = input.members.reduce(
+      (total, member) => total + member.amount,
+      0,
+    );
+    if (Math.round(memberTotal * 100) > Math.round(input.amount * 100)) {
+      context.addIssue({
+        code: "custom",
+        message: "member reimbursement total must not exceed original amount",
+        path: ["members"],
+      });
+    }
+  });
+
 const importRowSchema = z
   .object({
     amount: z.number().finite().positive(),

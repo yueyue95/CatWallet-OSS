@@ -32,7 +32,7 @@ export default async function OAuthConsentPage({
   const authorizationId = queryValue(params, "authorization_id");
   if (!authorizationId || !AUTHORIZATION_ID_PATTERN.test(authorizationId)) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-900 p-6">
+      <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
         <OAuthConsentError />
       </main>
     );
@@ -48,7 +48,7 @@ export default async function OAuthConsentPage({
     await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
   if (error || !data) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-900 p-6">
+      <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
         <OAuthConsentError />
       </main>
     );
@@ -57,7 +57,7 @@ export default async function OAuthConsentPage({
   if ("redirect_url" in data) redirect(data.redirect_url);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-900 p-6">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
       <OAuthConsentCard
         approveAction={approveOAuthAuthorization}
         denyAction={denyOAuthAuthorization}

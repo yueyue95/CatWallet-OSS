@@ -4,57 +4,57 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ══════════════════════════════════════════════
-   CATWALLET DESIGN SYSTEM
-   Stylesheet v2.0 | Warm-neutral palette
+   CATWALLET DESIGN SYSTEM — Official Brand Tokens
+   Stylesheet v2.0 | CatWallet strawberry palette
    ══════════════════════════════════════════════ */
 
 /* ─── Light mode ─── */
 :root {
   /* shadcn core tokens */
-  --background: #fff9f1;
-  --foreground: #1a1c1e;
-  --card: #ffffff;
-  --card-foreground: #1a1c1e;
-  --popover: #ffffff;
-  --popover-foreground: #1a1c1e;
-  --primary: #22c55e;
-  --primary-foreground: #fff9f1;
-  --secondary: #fff7eb;
-  --secondary-foreground: #1a1c1e;
-  --muted: #f5f0e8;
-  --muted-foreground: #6b6f76;
-  --accent: #2a3038;
-  --accent-foreground: #1a1c1e;
-  --destructive: #c53030;
+  --background: #fff8fb;
+  --foreground: #4a303b;
+  --card: #fffdfe;
+  --card-foreground: #4a303b;
+  --popover: #fffdfe;
+  --popover-foreground: #4a303b;
+  --primary: #f3a8c5;
+  --primary-foreground: #682741;
+  --secondary: #e7ddf8;
+  --secondary-foreground: #493566;
+  --muted: #f7eaf1;
+  --muted-foreground: #735563;
+  --accent: #fde8f1;
+  --accent-foreground: #4a303b;
+  --destructive: #a53f57;
   --destructive-foreground: #ffffff;
-  --border: #f1e7da;
-  --input: #f1e7da;
-  --ring: #22c55e;
+  --border: #f3d9e4;
+  --input: #a2768a;
+  --ring: #9c3f68;
   --radius: 0.75rem;
 
   /* CatWallet surface tokens */
-  --surface: #ffffff;
-  --surface-elevated: #fffdf8;
-  --border-strong: #e0d4c4;
-  --border-subtle: rgba(241, 231, 218, 0.6);
+  --surface: #fffdfe;
+  --surface-elevated: #fff8fb;
+  --border-strong: #d7aabb;
+  --border-subtle: #f3d9e4;
 
   /* CatWallet text tokens */
-  --text-primary: #1a1c1e;
-  --text-secondary: #6b6f76;
-  --text-muted: #a6a29a;
+  --text-primary: #4a303b;
+  --text-secondary: #735563;
+  --text-muted: #735563;
   --text-inverse: #ffffff;
 
   /* Brand accent */
-  --primary-dark: #15803d;
-  --primary-light: rgba(34, 197, 94, 0.12);
-  --primary-glow: rgba(34, 197, 94, 0.2);
-  --accent-dark: #2a3038;
-  --accent-light: rgba(246, 196, 83, 0.15);
+  --primary-dark: #9c3f68;
+  --primary-light: #fde8f1;
+  --primary-glow: #f8c6d980;
+  --accent-dark: #682741;
+  --accent-light: #e7ddf8;
 
   /* Finance semantic */
-  --income: #15803d;
-  --income-bg: rgba(21, 128, 61, 0.1);
-  --expense: #c53030;
+  --income: #51478d;
+  --income-bg: #e7ddf8;
+  --expense: #a53f57;
   --expense-bg: rgba(197, 48, 48, 0.1);
   --savings: #6d28d9;
   --savings-bg: rgba(109, 40, 217, 0.1);
@@ -78,7 +78,7 @@
     0 4px 12px rgba(15, 17, 18, 0.1), 0 2px 4px rgba(15, 17, 18, 0.06);
   --shadow-lg:
     0 8px 24px rgba(15, 17, 18, 0.12), 0 4px 8px rgba(15, 17, 18, 0.06);
-  --shadow-glow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+  --shadow-glow: 0 0 0 3px #f3a8c565;
 
   /* Legacy aliases — keep existing components working */
   --card-shadow: var(--shadow-sm);
@@ -95,68 +95,69 @@
   --color-border-strong: var(--border-strong);
 
   /* Chart palette */
-  --chart-1: #22c55e;
-  --chart-2: #15803d;
-  --chart-3: #be185d;
-  --chart-4: #6d28d9;
-  --chart-5: #c2410c;
+  --chart-1: #9c3f68;
+  --chart-2: #51478d;
+  --chart-3: #af5e77;
+  --chart-4: #795b98;
+  --chart-5: #a3584b;
 
   /* Sidebar (shadcn) */
-  --sidebar: #ffffff;
-  --sidebar-foreground: #1a1c1e;
-  --sidebar-primary: #22c55e;
-  --sidebar-primary-foreground: #1a1c1e;
-  --sidebar-accent: #fff7eb;
-  --sidebar-accent-foreground: #1a1c1e;
-  --sidebar-border: #f1e7da;
-  --sidebar-ring: #22c55e;
+  --sidebar: #fff0f6;
+  --sidebar-foreground: #4a303b;
+  --sidebar-primary: #f3a8c5;
+  --sidebar-primary-foreground: #682741;
+  --sidebar-accent: #fde8f1;
+  --sidebar-accent-foreground: #4a303b;
+  --sidebar-border: #f3d9e4;
+  --sidebar-ring: #9c3f68;
+  --nav-selected: #f8c6d9;
 }
 
 /* ─── Dark mode ─── */
 .dark {
   /* shadcn core tokens */
-  --background: #0b0d0e;
-  --foreground: #f5f7fa;
-  --card: #111418;
-  --card-foreground: #f5f7fa;
-  --popover: #161b21;
-  --popover-foreground: #f5f7fa;
-  --primary: #22c55e;
-  --primary-foreground: #0b0d0e;
-  --secondary: #1f2428;
-  --secondary-foreground: #f5f7fa;
-  --muted: #252b31;
-  --muted-foreground: #a1a7ad;
-  --accent: #2a3038;
-  --accent-foreground: #0b0d0e;
+  --background: #21161f;
+  --foreground: #f9e7f0;
+  --card: #30212e;
+  --card-foreground: #f9e7f0;
+  --popover: #30212e;
+  --popover-foreground: #f9e7f0;
+  --primary: #f3a8c5;
+  --primary-foreground: #562039;
+  --secondary: #4e3c60;
+  --secondary-foreground: #f9e7f0;
+  --muted: #402f3e;
+  --muted-foreground: #d8bccb;
+  --accent: #493145;
+  --accent-foreground: #f9e7f0;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #1f2428;
-  --input: #1f2428;
-  --ring: #22c55e;
+  --border: #584154;
+  --input: #a87b94;
+  --ring: #f3a8c5;
 
   /* CatWallet surface tokens */
-  --surface: #111418;
-  --surface-elevated: #161b21;
-  --border-strong: #2a3038;
-  --border-subtle: rgba(31, 36, 40, 0.8);
+  --surface: #30212e;
+  --surface-elevated: #3a2938;
+  --border-strong: #a87b94;
+  --border-subtle: #584154;
 
   /* CatWallet text tokens */
-  --text-primary: #f5f7fa;
-  --text-secondary: #a1a7ad;
-  --text-muted: #6b7280;
+  --text-primary: #f9e7f0;
+  --text-secondary: #d8bccb;
+  --text-muted: #d8bccb;
   --text-inverse: #0b0d0e;
 
   /* Brand accent */
-  --primary-dark: #16a34a;
-  --primary-light: rgba(34, 197, 94, 0.15);
-  --primary-glow: rgba(34, 197, 94, 0.25);
+  --primary-dark: #f3a8c5;
+  --primary-light: #493145;
+  --primary-glow: #f8c6d930;
   --accent-dark: #2a3038;
   --accent-light: rgba(246, 196, 83, 0.15);
 
   /* Finance semantic (brighter for dark surfaces) */
-  --income: #22c55e;
-  --income-bg: rgba(34, 197, 94, 0.12);
+  --income: #c1a8ed;
+  --income-bg: #493862;
   --expense: var(--destructive);
   --expense-bg: rgba(252, 129, 129, 0.12);
   --savings: #a78bfa;
@@ -178,7 +179,7 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.25);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5), 0 4px 8px rgba(0, 0, 0, 0.3);
-  --shadow-glow: 0 0 0 3px rgba(34, 197, 94, 0.3);
+  --shadow-glow: 0 0 0 3px #f3a8c565;
 
   /* Legacy aliases */
   --card-shadow: none;
@@ -195,21 +196,22 @@
   --color-border-strong: var(--border-strong);
 
   /* Chart palette (verified readable on dark surface) */
-  --chart-1: #22c55e;
-  --chart-2: #4ade80;
+  --chart-1: #f3a8c5;
+  --chart-2: #c1a8ed;
   --chart-3: #f472b6;
   --chart-4: #a78bfa;
   --chart-5: #fb923c;
 
   /* Sidebar (shadcn) */
-  --sidebar: #111418;
-  --sidebar-foreground: #f5f7fa;
-  --sidebar-primary: #22c55e;
-  --sidebar-primary-foreground: #0b0d0e;
-  --sidebar-accent: #1f2428;
-  --sidebar-accent-foreground: #f5f7fa;
-  --sidebar-border: #1f2428;
-  --sidebar-ring: #22c55e;
+  --sidebar: #2b1d29;
+  --sidebar-foreground: #f9e7f0;
+  --sidebar-primary: #f3a8c5;
+  --sidebar-primary-foreground: #562039;
+  --sidebar-accent: #493145;
+  --sidebar-accent-foreground: #f9e7f0;
+  --sidebar-border: #584154;
+  --sidebar-ring: #f3a8c5;
+  --nav-selected: #f8c6d9;
 }
 
 @theme inline {
@@ -249,6 +251,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 
   /* Sidebar token mappings */
+  --color-nav-selected: var(--nav-selected);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -393,7 +396,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(34, 197, 94, 0.45);
+  background: var(--primary-glow);
   z-index: -1;
   animation: catwallet-loading-ripple 1.5s ease-out infinite;
 }
@@ -503,5 +506,156 @@
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+  }
+}
+
+@layer utilities {
+  .text-primary,
+  .hover\:text-primary:hover,
+  .group:hover .group-hover\:text-primary {
+    color: var(--primary-dark);
+  }
+}
+
+:where(a, button, input, select, summary, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.scrollable-form-header,
+.scrollable-form-body,
+.scrollable-form-submit {
+  display: contents;
+}
+
+@media (width < 64rem) {
+  .catwallet-shell {
+    --mobile-nav-row-height: 3.25rem;
+    --mobile-nav-top: 0.25rem;
+    --mobile-nav-bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px));
+    --mobile-nav-height: calc(
+      var(--mobile-nav-row-height) + var(--mobile-nav-top) +
+        var(--mobile-nav-bottom) + 1px
+    );
+  }
+
+  .catwallet-mobile-nav {
+    padding: var(--mobile-nav-top) max(0.5rem, env(safe-area-inset-right, 0px))
+      var(--mobile-nav-bottom) max(0.5rem, env(safe-area-inset-left, 0px));
+  }
+
+  .catwallet-shell:has(.catwallet-mobile-nav) .catwallet-page {
+    padding-bottom: var(--mobile-nav-height);
+  }
+
+  .scrollable-form-dialog {
+    --form-top-gap: calc(0.5rem + env(safe-area-inset-top, 0px));
+    --form-viewport: min(100dvh, var(--form-viewport-height, 100dvh));
+
+    top: calc(var(--form-viewport-top, 0px) + var(--form-top-gap));
+    height: max-content;
+    max-height: calc(var(--form-viewport) - var(--form-top-gap) - 0.5rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0;
+    overflow: clip;
+    padding: 0;
+    animation: none;
+    translate: -50% 0;
+  }
+
+  .scrollable-form-header {
+    display: block;
+    min-height: 3.75rem;
+    padding: 1rem 3.5rem 0.75rem 1rem;
+  }
+
+  .scrollable-form-header > [data-slot="dialog-header"] {
+    text-align: start;
+  }
+
+  .scrollable-form-dialog > [data-slot="dialog-close"] {
+    z-index: 1;
+    top: 0.375rem;
+    right: 0.375rem;
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    background: transparent;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+
+  .scrollable-form-dialog .scrollable-form-flow {
+    display: contents;
+  }
+
+  .scrollable-form-body {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 0.5rem 1rem 1rem;
+    scroll-padding-block: 0.5rem;
+  }
+
+  .scrollable-form-fields {
+    gap: 1.25rem;
+  }
+
+  .scrollable-form-fields > button:first-child {
+    justify-self: start;
+  }
+
+  .scrollable-form-body :is(input, select, textarea) {
+    min-height: 3rem;
+    font-size: 1rem;
+  }
+
+  .scrollable-form-dialog [data-slot="select-trigger"] {
+    width: 100%;
+    min-height: 3rem;
+    touch-action: manipulation;
+  }
+
+  .scrollable-form-dialog [data-slot="dialog-footer"] {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-end;
+    border-top: 1px solid var(--border);
+    background: var(--background);
+    padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .scrollable-form-dialog [data-slot="dialog-footer"] button {
+    min-width: 3rem;
+    min-height: 3rem;
+    touch-action: manipulation;
+  }
+}
+
+.guardian-feedback {
+  animation: guardian-feedback 440ms ease-out both;
+}
+
+@keyframes guardian-feedback {
+  from {
+    transform: scale(0.8);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guardian-feedback {
+    animation: none;
   }
 }

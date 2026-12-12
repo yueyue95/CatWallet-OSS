@@ -68,7 +68,7 @@ function makeSupabase(
       }
       return queue.shift();
     }),
-    rpc: vi.fn(),
+    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
   };
 }
 
@@ -124,7 +124,7 @@ function makeTableSupabase(tableQueues: {
       const response = list.length > 1 ? list.shift()! : list[0];
       return qb(response);
     }),
-    rpc: vi.fn(),
+    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
   };
 }
 
@@ -212,6 +212,157 @@ afterEach(() => {
 });
 
 describe("listTransactions", () => {
+  it("loads December reimbursement context alongside a virtual invoice and a card repayment", async () => {
+    const expenseId = "11111111-1111-4111-8111-111111111112";
+    const reimbursementId = "11111111-1111-4111-8111-111111111113";
+    const cardId = "11111111-1111-4111-8111-111111111114";
+    const repaymentId = "11111111-1111-4111-8111-111111111115";
+    const invoiceId = "credit-card-invoice:" + cardId + ":2026-12";
+    const supabase = setup([
+      qb({
+        data: [
+          row({
+            id: expenseId,
+            date: "2026-12-01",
+            amount: 9.5,
+            entry_idempotency_key: "shared-key:expense",
+            entry_kind: "purchase",
+          }),
+          row({
+            id: reimbursementId,
+            date: "2026-12-02",
+            amount: 1.5,
+            entry_kind: "reimbursement",
+            kind: "income",
+            related_transaction_id: expenseId,
+          }),
+          row({
+            id: "11111111-1111-4111-8111-111111111116",
+            date: "2026-12-01",
+            amount: 150,
+            payment_method_id: cardId,
+            payment_methods: { ...creditCard, id: cardId },
+          }),
+          row({
+            id: repaymentId,
+            date: "2026-12-02",
+            amount: 25,
+            entry_kind: "repayment",
+            related_invoice_id: invoiceId,
+          }),
+        ],
+        error: null,
+      }),
+      qb({ data: [], error: null }),
+      qb({ data: [], error: null }),
+    ]);
+    supabase.rpc.mockImplementation(async (_name, { p_transaction_ids }) => {
+      if (p_transaction_ids.includes(invoiceId)) {
+        return {
+          data: null,
+          error: { message: "invalid input syntax for type uuid" },
+        };
+      }
+      return {
+        data: [
+          {
+            gross_amount: 9.5,
+            members: [
+              {
+                amount: 1.5,
+                id: "member-1",
+                name: "Alice",
+                notes: "paid",
+                receivedAt: "2026-12-02",
+                reimbursementTransactionId: reimbursementId,
+                status: "received",
+              },
+            ],
+            net_amount: 8,
+            original_amount: 9.5,
+            original_description: "Breakfast",
+            original_transaction_id: expenseId,
+            pending_amount: 0,
+            reimbursed_amount: 1.5,
+            reimbursement_group_id: "shared-1",
+            transaction_id: expenseId,
+          },
+          {
+            gross_amount: 9.5,
+            members: [],
+            net_amount: 8,
+            original_amount: 9.5,
+            original_description: "Breakfast",
+            original_transaction_id: expenseId,
+            pending_amount: 0,
+            reimbursed_amount: 1.5,
+            reimbursement_group_id: "shared-1",
+            transaction_id: reimbursementId,
+          },
+        ],
+        error: null,
+      };
+    });
+
+    const result = await listTransactions({
+      month: "2026-12",
+      includeCreditCardInvoices: true,
+      includeFuture: true,
+    });
+
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "get_transaction_reimbursement_context",
+      {
+        p_transaction_ids: expect.arrayContaining([
+          expenseId,
+          reimbursementId,
+          repaymentId,
+        ]),
+      },
+    );
+    expect(supabase.rpc.mock.calls[0]?.[1].p_transaction_ids).toHaveLength(3);
+    expect(result).toContainEqual(
+      expect.objectContaining({
+        id: invoiceId,
+        isCreditCardInvoice: true,
+        amount: -125,
+      }),
+    );
+    expect(result).toContainEqual(
+      expect.objectContaining({
+        id: repaymentId,
+        entryKind: "repayment",
+        amount: -25,
+      }),
+    );
+    expect(result).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: expenseId,
+          reimbursementGroupId: "shared-1",
+          reimbursementSummary: {
+            grossAmount: 9.5,
+            netAmount: 8,
+            pendingAmount: 0,
+            reimbursedAmount: 1.5,
+          },
+          sharedExpenseMembers: [
+            expect.objectContaining({ id: "member-1", name: "Alice" }),
+          ],
+        }),
+        expect.objectContaining({
+          id: reimbursementId,
+          originalExpenseSummary: {
+            amount: 9.5,
+            description: "Breakfast",
+            id: expenseId,
+          },
+          reimbursementGroupId: "shared-1",
+        }),
+      ]),
+    );
+  });
+
   it("loads transactions with no month filter and no future/previous flags", async () => {
     setup([
       qb({

@@ -1,6 +1,6 @@
 # CatWallet 猫猫管家 capability matrix
 
-基准：`3a216f9ff38544ac9b2587b97bd32702e0bea8dd`（独立于旧备份工作区）。
+工具清单与写权限以 [MCP 注册表](../mcp/capabilities.ts) 为准。
 
 | 领域          | 当前已有能力                                                       | MCP 当前状态                                                    | 验证状态                                  |
 | ------------- | ------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------- |
@@ -16,9 +16,9 @@
 | 报告/核对     | Dashboard、safe-to-spend、monthly report、账户余额                 | 只读工具和 `get_capabilities`                                   | 复用服务；待写入后回归                    |
 | Auth/安全设置 | OAuth/session/RLS/request-scoped context                           | 永不开放 auth/password/token/RLS 写入                           | 约束已存在                                |
 
-## 当前已注册 MCP 工具
+## 分类预算与对账
 
-`get_capabilities`、`get_dashboard_summary`、`get_safe_to_spend`、`list_categories`、`list_payment_accounts`、`get_account_balances`、`list_transactions`、`list_installments`、`get_installment_summary`、`list_sinking_funds`、`list_fixed_commitments`、`get_monthly_report`、`list_cooling_items`、`create_installment`、`update_installment`、`record_installment_payment`、`complete_installment`、`create_transaction`、`create_payment_account`、`update_payment_account`、`set_opening_balance`、`add_balance_adjustment`、`delete_payment_account`、`update_transaction`、`delete_transaction`、`restore_transaction`、`create_category`、`update_category`、`archive_category`、`delete_category`、`create_fixed_commitment`、`update_fixed_commitment`、`disable_fixed_commitment`、`record_fixed_commitment_payment`、`create_goal`、`update_goal`、`record_goal_fund_entry`、`delete_goal`、`create_sinking_fund`、`update_sinking_fund`、`archive_sinking_fund`、`record_sinking_fund_entry`、`create_cooling_item`、`update_cooling_item`、`set_cooling_item_status`、`delete_cooling_item`、`set_monthly_budget`、`clear_monthly_budget`、`clear_fun_money_budget`、`set_fun_money_budget`、`preview_transaction_import`、`import_transactions`。
+使用 `list_category_budgets`、`set_category_budget` 和 `clear_category_budget` 维护每月分类预算。对账工具覆盖预览、读取、应用、核验、撤销与恢复。请先完成[服务端验签配置](upgrade.md)。
 
 ## 统一写入规则
 

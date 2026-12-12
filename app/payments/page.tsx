@@ -1,3 +1,4 @@
+import { LedgerNavigation } from "@/components/dashboard/ledger-navigation";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { AccountBalancesPanel } from "@/components/dashboard/account-balances-panel";
 import { PaymentsScreen } from "@/components/dashboard/payments-screen";
@@ -25,6 +26,7 @@ import { listAccountBalances } from "@/lib/finance/account-balances";
 type PaymentsPageProps = {
   readonly searchParams?: Promise<{
     month?: string | string[];
+    view?: string | string[];
   }>;
 };
 
@@ -76,11 +78,16 @@ export default async function PaymentsPage({
   ]);
   return (
     <AppShell>
-      <AccountBalancesPanel
-        accounts={accountBalances}
-        addAdjustmentAction={addAccountBalanceAdjustmentAction}
-        setOpeningBalanceAction={setAccountOpeningBalanceAction}
+      <LedgerNavigation
+        view={resolvedSearchParams?.view === "accounts" ? "accounts" : "due"}
       />
+      <div id="ledger-accounts" className="scroll-mt-20">
+        <AccountBalancesPanel
+          accounts={accountBalances}
+          addAdjustmentAction={addAccountBalanceAdjustmentAction}
+          setOpeningBalanceAction={setAccountOpeningBalanceAction}
+        />
+      </div>
       <PaymentsScreen
         categories={transactionFormOptions.categories}
         createInvoiceAdvancePaymentAction={createInvoiceAdvancePaymentAction}

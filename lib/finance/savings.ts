@@ -81,7 +81,7 @@ function calculateClosedMonth(
   const monthTransactions = transactions.filter(
     (transaction) => getTransactionMonth(transaction) === month,
   );
-  const income = sumTransactionsByType(monthTransactions, "income");
+  const income = sumNetIncome(monthTransactions);
   const expenses = sumExpenses(monthTransactions);
   const savings = sumSavings(monthTransactions);
   const balanceBeforeSavings = toMoneyValue(income - expenses);
@@ -108,8 +108,7 @@ function calculateMonthBalanceBeforeSavings(
   );
 
   return toMoneyValue(
-    sumTransactionsByType(monthTransactions, "income") -
-      sumExpenses(monthTransactions),
+    sumNetIncome(monthTransactions) - sumExpenses(monthTransactions),
   );
 }
 
@@ -128,11 +127,25 @@ function sumTransactionsByType(
   );
 }
 
+function sumNetIncome(transactions: TransactionLike[]) {
+  const refunds = transactions.reduce(
+    (sum, transaction) =>
+      sum +
+      (transaction.entryKind === "income_refund"
+        ? Math.abs(transaction.amount)
+        : 0),
+    0,
+  );
+  return toMoneyValue(sumTransactionsByType(transactions, "income") - refunds);
+}
+
 function sumExpenses(transactions: TransactionLike[]) {
   const grossExpenses = transactions
     .filter(
       (transaction) =>
-        transaction.type === "expense" && !isSavingsTransaction(transaction),
+        transaction.type === "expense" &&
+        transaction.entryKind !== "income_refund" &&
+        !isSavingsTransaction(transaction),
     )
     .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
   const reimbursements = transactions

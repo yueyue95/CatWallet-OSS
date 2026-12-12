@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 
 function mockSupabase(termsAccepted: boolean | null) {
   const single = vi.fn().mockResolvedValue({
-    data: { terms_accepted: termsAccepted },
+    data: { terms_accepted: termsAccepted, name: "Stored", email: null },
     error: null,
   });
   const eq = vi.fn(() => ({ single }));
@@ -21,14 +21,14 @@ function mockSupabase(termsAccepted: boolean | null) {
 }
 
 describe("requireAcceptedTerms", () => {
-  it("does nothing when the user has accepted the terms", async () => {
+  it("reuses the accepted profile for the shell in one query", async () => {
     const supabase = mockSupabase(true);
 
     await expect(
       requireAcceptedTerms(supabase as never, "user-1"),
-    ).resolves.toBeUndefined();
-    expect(supabase.from).toHaveBeenCalledWith("profiles");
-    expect(supabase.select).toHaveBeenCalledWith("terms_accepted");
+    ).resolves.toEqual({ terms_accepted: true, name: "Stored", email: null });
+    expect(supabase.from).toHaveBeenCalledExactlyOnceWith("profiles");
+    expect(supabase.select).toHaveBeenCalledWith("terms_accepted, name, email");
     expect(supabase.eq).toHaveBeenCalledWith("id", "user-1");
   });
 

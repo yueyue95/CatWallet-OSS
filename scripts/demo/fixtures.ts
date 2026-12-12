@@ -103,6 +103,7 @@ const desktopPages = [
   { name: "dashboard-desktop", route: "/dashboard" },
   { name: "transactions-desktop", route: "/transactions" },
   { name: "reports-desktop", route: "/reports" },
+  { name: "budgets-desktop", route: "/budgets" },
   { name: "planning-desktop", route: "/installments" },
 ] as const;
 

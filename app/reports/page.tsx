@@ -1,7 +1,18 @@
 import { AppShell } from "@/components/dashboard/app-shell";
 import { ReportsScreen } from "@/components/dashboard/reports-screen";
 import { getMonthlyReport } from "@/lib/finance/monthly-report";
-import { getReportsData, getUserContext } from "@/lib/finance/transactions";
+import {
+  categoryBudgetMonthSchema,
+  categoryBudgetToday,
+  listCategoryBudgets,
+} from "@/lib/finance/category-budgets";
+import { withCategoryBudgetLabels } from "@/lib/i18n/category-budget-labels";
+import {
+  getReportsData,
+  getTransactionFormOptions,
+  getUserContext,
+} from "@/lib/finance/transactions";
+import { DEFAULT_MCP_TIME_ZONE } from "@/mcp/timezone";
 
 type ReportsPageProps = {
   searchParams?: Promise<{
@@ -18,18 +29,26 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const selectedPeriod = Array.isArray(resolvedSearchParams?.period)
     ? resolvedSearchParams.period[0]
     : resolvedSearchParams?.period;
-  const reportMonth = selectedMonth?.match(/^\d{4}-\d{2}$/)
-    ? selectedMonth
-    : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+  const today = categoryBudgetToday(DEFAULT_MCP_TIME_ZONE);
+  const reportMonth =
+    categoryBudgetMonthSchema.safeParse(selectedMonth).data ??
+    today.slice(0, 7);
   const userContext = await getUserContext();
-  const [reportsData, monthlyReport] = await Promise.all([
-    getReportsData(selectedMonth, Number(selectedPeriod)),
-    getMonthlyReport(userContext.userId, reportMonth, userContext),
-  ]);
+  const [reportsData, monthlyReport, categoryBudgets, { categories }] =
+    await Promise.all([
+      getReportsData(selectedMonth, Number(selectedPeriod), userContext),
+      getMonthlyReport(userContext.userId, reportMonth, userContext),
+      listCategoryBudgets(userContext, reportMonth, today),
+      getTransactionFormOptions({ userContext }),
+    ]);
 
   return (
     <AppShell userContext={userContext}>
-      <ReportsScreen monthlyReport={monthlyReport} reportsData={reportsData} />
+      <ReportsScreen
+        monthlyReport={monthlyReport}
+        reportsData={reportsData}
+        categoryBudgets={withCategoryBudgetLabels(categoryBudgets, categories)}
+      />
     </AppShell>
   );
 }

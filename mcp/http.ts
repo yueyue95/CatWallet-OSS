@@ -304,7 +304,11 @@ export function createCatWalletMcpHttpHandler(options: McpHttpOptions = {}) {
         oauthScopes,
         timeZone,
       }),
-    { legacy: "stateless", responseMode: "json" },
+    {
+      legacy: "stateless",
+      maxRequestBodySize: bodyLimitBytes,
+      responseMode: "json",
+    },
   );
 
   return {

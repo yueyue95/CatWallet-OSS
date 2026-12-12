@@ -15,10 +15,17 @@ import {
 } from "@/lib/finance/transaction-semantics";
 
 export type AccountBalanceTransaction = {
+  id?: string;
   amount: number | string;
   date: string;
   entryKind?:
-    "purchase" | "repayment" | "refund" | "reimbursement" | "transfer" | null;
+    | "purchase"
+    | "repayment"
+    | "refund"
+    | "reimbursement"
+    | "income_refund"
+    | "transfer"
+    | null;
   kind: "expense" | "income" | "saving";
   installmentCompletedAt?: string | null;
   installmentGroupId?: string | null;
@@ -27,6 +34,7 @@ export type AccountBalanceTransaction = {
   notes?: string | null;
   paymentMethodId?: string | null;
   relatedInvoiceId?: string | null;
+  relatedTransactionId?: string | null;
 };
 
 export type AccountBalanceEntry = {
@@ -210,6 +218,38 @@ function getCardRepaymentCents(
     );
 }
 
+function getCardReimbursementCents(
+  cardId: string,
+  activeTransactions: AccountBalanceTransaction[],
+  transactions: AccountBalanceTransaction[],
+) {
+  const remaining = new Map<string, number>();
+  for (const transaction of activeTransactions) {
+    if (transaction.id && transaction.paymentMethodId === cardId) {
+      const spending = getSpendingAmount(asSpendingTransaction(transaction));
+      if (spending > 0)
+        remaining.set(transaction.id, parseMoneyToCents(spending));
+    }
+  }
+
+  let cents = 0;
+  for (const transaction of transactions) {
+    if (
+      transaction.kind !== "income" ||
+      transaction.entryKind !== "reimbursement" ||
+      transaction.paymentMethodId !== cardId ||
+      !transaction.relatedTransactionId
+    ) {
+      continue;
+    }
+    const available = remaining.get(transaction.relatedTransactionId) ?? 0;
+    const credit = Math.min(available, parseMoneyToCents(transaction.amount));
+    remaining.set(transaction.relatedTransactionId, available - credit);
+    cents += credit;
+  }
+  return cents;
+}
+
 export function calculateCreditCardLiability(input: {
   adjustments?: MoneyInput[];
   cardId: string;
@@ -224,24 +264,49 @@ export function calculateCreditCardLiability(input: {
     (total, amount) => total + parseMoneyToCents(amount),
     0,
   );
-  const transactions = input.transactions.filter(
-    (transaction) =>
-      (!input.openingDate || transaction.date > input.openingDate) &&
-      !isRetiredFutureInstallmentProjection(transaction),
+  const activeTransactions = input.transactions.filter(
+    (transaction) => !isRetiredFutureInstallmentProjection(transaction),
+  );
+  const transactions = activeTransactions.filter(
+    (transaction) => !input.openingDate || transaction.date > input.openingDate,
   );
   const purchaseCents = getCardPurchaseCents(input.cardId, transactions);
   const repaymentCents = getCardRepaymentCents(input.cardId, transactions);
+  const reimbursementCents = getCardReimbursementCents(
+    input.cardId,
+    activeTransactions,
+    transactions,
+  );
   const cents = Math.max(
-    openingBalanceCents + adjustmentCents + purchaseCents - repaymentCents,
+    openingBalanceCents +
+      adjustmentCents +
+      purchaseCents -
+      repaymentCents -
+      reimbursementCents,
     0,
   );
 
   return { amount: centsToMoney(cents), cents };
 }
 
+// An explicit cutover marker retains the historical row while the linked refund owns the card effect.
+const coveredCardCredit =
+  /^covered-card-credit:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function isIndependentCardAdjustment(entry: AccountBalanceEntry) {
+  return (
+    entry.entry_type === "adjustment" &&
+    !coveredCardCredit.test(entry.idempotency_key ?? "")
+  );
+}
+
 export async function listAccountBalances(
   userContext?: AuthenticatedUserContext,
   asOfDate?: string,
+  projection?: Readonly<{
+    removedTransactionIds: ReadonlySet<string>;
+    transactions: AccountBalanceTransaction[];
+  }>,
 ): Promise<AccountBalance[]> {
   const ctx = userContext ?? (await getUserContext());
   if (asOfDate && !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
@@ -256,7 +321,7 @@ export async function listAccountBalances(
   let transactionsQuery = ctx.supabase
     .from("transactions")
     .select(
-      "payment_method_id, kind, amount, date, entry_kind, related_invoice_id, notes, installment_group_id, installment_number, installment_total, installment_completed_at",
+      "id, payment_method_id, kind, amount, date, entry_kind, related_invoice_id, related_transaction_id, notes, installment_group_id, installment_number, installment_total, installment_completed_at",
     )
     .eq("user_id", ctx.userId)
     .not("payment_method_id", "is", null)
@@ -291,25 +356,36 @@ export async function listAccountBalances(
     );
 
   const entries = (entriesResult.data ?? []) as AccountBalanceEntry[];
-  const transactions = (transactionsResult.data ?? []).map((transaction) => ({
-    amount: transaction.amount,
-    date: transaction.date,
-    entryKind: transaction.entry_kind,
-    installmentCompletedAt: transaction.installment_completed_at,
-    installmentGroupId: transaction.installment_group_id,
-    installmentNumber:
-      transaction.installment_number == null
-        ? null
-        : Number(transaction.installment_number),
-    installmentTotal:
-      transaction.installment_total == null
-        ? null
-        : Number(transaction.installment_total),
-    kind: transaction.kind,
-    notes: transaction.notes ? decryptField(transaction.notes) : null,
-    paymentMethodId: transaction.payment_method_id,
-    relatedInvoiceId: transaction.related_invoice_id,
-  })) as AccountBalanceTransaction[];
+  const transactions = (transactionsResult.data ?? [])
+    .filter((row) => !projection?.removedTransactionIds.has(row.id))
+    .map((transaction) => ({
+      id: transaction.id,
+      amount: transaction.amount,
+      date: transaction.date,
+      entryKind: transaction.entry_kind,
+      installmentCompletedAt: transaction.installment_completed_at,
+      installmentGroupId: transaction.installment_group_id,
+      installmentNumber:
+        transaction.installment_number == null
+          ? null
+          : Number(transaction.installment_number),
+      installmentTotal:
+        transaction.installment_total == null
+          ? null
+          : Number(transaction.installment_total),
+      kind: transaction.kind,
+      notes: transaction.notes ? decryptField(transaction.notes) : null,
+      paymentMethodId: transaction.payment_method_id,
+      relatedInvoiceId: transaction.related_invoice_id,
+      relatedTransactionId: transaction.related_transaction_id,
+    })) as AccountBalanceTransaction[];
+  if (projection) {
+    transactions.push(
+      ...projection.transactions.filter(
+        (row) => !asOfDate || row.date <= asOfDate,
+      ),
+    );
+  }
   const entriesByAccount = new Map<string, AccountBalanceEntry[]>();
   const transactionsByAccount = new Map<string, AccountBalanceTransaction[]>();
 
@@ -336,7 +412,7 @@ export async function listAccountBalances(
         paymentMethod.type === "credit"
           ? calculateCreditCardLiability({
               adjustments: accountEntries
-                .filter((entry) => entry.entry_type === "adjustment")
+                .filter(isIndependentCardAdjustment)
                 .map((entry) => entry.amount),
               cardId: paymentMethod.id,
               openingBalance: opening?.amount ?? null,

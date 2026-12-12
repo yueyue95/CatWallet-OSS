@@ -1,12 +1,13 @@
-import { redirect } from "next/navigation";
-import { TransactionForm } from "@/components/dashboard/transaction-form";
-import { ReimbursementDialog } from "@/components/dashboard/reimbursement-dialog";
+import { UnifiedEntryPage } from "@/components/dashboard/unified-entry-page";
 import { AppShell } from "@/components/dashboard/app-shell";
-import { createClient } from "@/lib/supabase/server";
 import {
   createCategoryAction,
+  createAccountTransferAction,
+  createPaymentMethodAction,
   createReimbursementAction,
+  createSharedExpenseAction,
   createTransactionAction,
+  listReimbursementTransactionsAction,
 } from "@/app/transactions/actions";
 import {
   getTransactionFormOptions,
@@ -18,9 +19,32 @@ import { listFixedCommitments } from "@/lib/finance/catwallet";
 
 type NewTransactionPageProps = {
   readonly searchParams?: Promise<{
+    action?: string | string[];
     coolingItem?: string | string[];
   }>;
 };
+
+const entryModes = new Set([
+  "expense",
+  "income",
+  "saving",
+  "transfer",
+  "reimbursement",
+  "shared",
+] as const);
+
+function resolveEntryMode(value: string | string[] | undefined) {
+  const mode = Array.isArray(value) ? value[0] : value;
+  return mode && entryModes.has(mode as never)
+    ? (mode as
+        | "expense"
+        | "income"
+        | "saving"
+        | "transfer"
+        | "reimbursement"
+        | "shared")
+    : undefined;
+}
 
 function resolveCoolingItemId(value: string | string[] | undefined) {
   const id = Array.isArray(value) ? value[0] : value;
@@ -47,29 +71,18 @@ async function getNewTransactionPageData(
 export default async function NewTransactionPage({
   searchParams,
 }: NewTransactionPageProps) {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-
-  if (!data?.claims?.sub) {
-    redirect("/");
-  }
-
-  const userContext = await getUserContext(supabase);
-  const resolvedSearchParams = await searchParams;
+  const [userContext, resolvedSearchParams] = await Promise.all([
+    getUserContext(),
+    searchParams,
+  ]);
   const coolingItemId = resolveCoolingItemId(resolvedSearchParams?.coolingItem);
   const [formOptions, coolingItem, fixedCommitments, transactions] =
     await getNewTransactionPageData(userContext, coolingItemId);
 
   return (
     <AppShell userContext={userContext}>
-      <div className="mb-4 flex justify-end">
-        <ReimbursementDialog
-          createAction={createReimbursementAction}
-          paymentMethods={formOptions.paymentMethods}
-          transactions={transactions}
-        />
-      </div>
-      <TransactionForm
+      <UnifiedEntryPage
+        accountTransferAction={createAccountTransferAction}
         categories={formOptions.categories}
         coolingItem={
           coolingItem
@@ -81,14 +94,23 @@ export default async function NewTransactionPage({
             : undefined
         }
         createCategoryAction={createCategoryAction}
+        createPaymentMethodAction={createPaymentMethodAction}
+        createReimbursementAction={createReimbursementAction}
+        createSharedExpenseAction={createSharedExpenseAction}
+        createTransactionAction={createTransactionAction}
         fixedCommitments={fixedCommitments.map(({ amount, id, name }) => ({
           amount,
           id,
           name,
         }))}
-        onSubmit={createTransactionAction}
+        initialMode={
+          coolingItem
+            ? "expense"
+            : resolveEntryMode(resolvedSearchParams?.action)
+        }
         paymentMethods={formOptions.paymentMethods}
-        successRedirect="/dashboard"
+        listReimbursementTransactions={listReimbursementTransactionsAction}
+        transactions={transactions}
       />
     </AppShell>
   );

@@ -53,15 +53,25 @@ import { createReadOnlyMcpServer } from "@/mcp/server";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-const localUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
-const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+const runLocal =
+  process.env.CATWALLET_RUN_LOCAL_SUPABASE_TESTS === "1" ||
+  process.env.npm_lifecycle_event === "test:integration:local";
+const describeLocal = runLocal ? describe : describe.skip;
+const localUrl = runLocal
+  ? requiredEnv("NEXT_PUBLIC_SUPABASE_URL")
+  : "http://127.0.0.1:54321";
+const publishableKey = runLocal
+  ? requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+  : "local-test-not-running";
+const secretKey = runLocal
+  ? requiredEnv("SUPABASE_SECRET_KEY")
+  : "local-test-not-running";
 
 const password = "CatWalletLocalTest!2026";
 const emailA = "cat-a@example.test";
 const emailB = "cat-b@example.test";
 
-const admin = createClient<Database>(localUrl, serviceRoleKey, {
+const admin = createClient<Database>(localUrl, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
@@ -175,7 +185,7 @@ afterAll(async () => {
   await removeUserByEmail(emailB);
 });
 
-describe("local Supabase Auth and onboarding", () => {
+describeLocal("local Supabase Auth and onboarding", () => {
   it("supports A/B login, refresh, logout, and onboarding triggers", async () => {
     const sessionA = await clientA.auth.getSession();
     expect(sessionA.error).toBeNull();
@@ -234,7 +244,7 @@ describe("local Supabase Auth and onboarding", () => {
   });
 });
 
-describe("local Supabase RLS and ownership", () => {
+describeLocal("local Supabase RLS and ownership", () => {
   it("isolates A/B records and blocks cross-user references", async () => {
     const categoryA = await clientA
       .from("categories")
@@ -428,7 +438,7 @@ describe("local Supabase RLS and ownership", () => {
   });
 });
 
-describe("local CatWallet CRUD and safe-to-spend", () => {
+describeLocal("local CatWallet CRUD and safe-to-spend", () => {
   it("persists CRUD and computes paid commitments without double-counting", async () => {
     const incomeCategory = await defaultCategory(clientA, "income");
     const expenseCategory = await defaultCategory(clientA, "needs");
@@ -849,7 +859,7 @@ describe("local CatWallet CRUD and safe-to-spend", () => {
   });
 });
 
-describe("local legacy credit-card balance corrections", () => {
+describeLocal("local legacy credit-card balance corrections", () => {
   it("closes the corrected invoice without hiding the next-cycle purchase", async () => {
     const category = await defaultCategory(clientA, "needs");
     const cardId = randomUUID();
@@ -922,7 +932,7 @@ describe("local legacy credit-card balance corrections", () => {
   });
 });
 
-describe("local completed installment read models", () => {
+describeLocal("local completed installment read models", () => {
   // Keep one lifecycle to compare read models at each transition.
   // eslint-disable-next-line complexity
   it("excludes completed future rows from read models and cumulative reports after deleting their anchors", async () => {
@@ -1267,7 +1277,7 @@ describe("local completed installment read models", () => {
   });
 });
 
-describe("local CatWallet cooling items", () => {
+describeLocal("local CatWallet cooling items", () => {
   it("supports dynamic release, purchase linking, abandonment, RLS, and no balance mutation", async () => {
     const beforeCooling = await getCatWalletDashboardData("2026-09", contextA);
     const expenseCategory = await defaultCategory(clientA, "needs");
@@ -1367,7 +1377,7 @@ describe("local CatWallet cooling items", () => {
   });
 });
 
-describe("local CatWallet fun money transactions", () => {
+describeLocal("local CatWallet fun money transactions", () => {
   it("derives the allowance from marked expense rows across edits, deletes, and months", async () => {
     const expenseCategory = await defaultCategory(clientA, "needs");
     const incomeCategory = await defaultCategory(clientA, "income");
@@ -1520,7 +1530,7 @@ describe("local CatWallet fun money transactions", () => {
   });
 });
 
-describe("local CatWallet monthly report", () => {
+describeLocal("local CatWallet monthly report", () => {
   it("aggregates current finance services and keeps the report user-scoped", async () => {
     const reportEmail = `cat-report-${randomUUID()}@example.test`;
     const reportClient = createUserClient();

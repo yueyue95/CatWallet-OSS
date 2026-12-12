@@ -12,11 +12,22 @@ import type { Database } from "@/lib/supabase/database.types";
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
-const supabaseUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
-const publishableKey = requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
-const serviceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+const runLocal =
+  process.env.CATWALLET_RUN_LOCAL_PASSWORD_RESET_TESTS === "1" ||
+  process.env.npm_lifecycle_event === "test:integration:password-reset";
+const describeLocal = runLocal ? describe : describe.skip;
+const supabaseUrl = runLocal
+  ? requiredEnv("NEXT_PUBLIC_SUPABASE_URL")
+  : "http://127.0.0.1:54321";
+const publishableKey = runLocal
+  ? requiredEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY")
+  : "local-test-not-running";
+const secretKey = runLocal
+  ? requiredEnv("SUPABASE_SECRET_KEY")
+  : "local-test-not-running";
 // eslint-disable-next-line sonarjs/no-clear-text-protocols -- local PKCE test app origin intentionally uses HTTP
 const appUrl = process.env.CATWALLET_APP_URL ?? "http://127.0.0.1:3000";
+const candidateAppUrl = process.env.CATWALLET_TEST_TARGET_URL ?? appUrl;
 const inbucketUrl = process.env.INBUCKET_URL ?? "http://127.0.0.1:56434";
 
 const supabaseVerifyOrigins = new Set([new URL(supabaseUrl).origin]);
@@ -93,6 +104,10 @@ function applyResponseCookies(response: Response, jar: CookieJar): void {
       jar.values.set(name, value);
     }
   });
+}
+
+function candidateRequestUrl(url: URL): URL {
+  return new URL(`${url.pathname}${url.search}`, candidateAppUrl);
 }
 
 function createBrowserSupabase(jar: CookieJar) {
@@ -211,12 +226,12 @@ async function requestResetCallback(
   return callbackUrl;
 }
 
-describe("local Supabase password reset PKCE flow", () => {
+describeLocal("local Supabase password reset PKCE flow", () => {
   it("resets, verifies, exchanges with sb_flow_id, updates, and signs in", async () => {
     const email = `catwallet-pkce-${randomUUID()}@example.test`;
     const initialPassword = `CatWallet-${randomUUID()}-Aa1!`;
     const replacementPassword = `CatWallet-${randomUUID()}-Bb2!`;
-    const admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
+    const admin = createClient<Database>(supabaseUrl, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
     const jar = createCookieJar();
@@ -239,7 +254,7 @@ describe("local Supabase password reset PKCE flow", () => {
       const browser = createBrowserSupabase(jar);
       const callbackUrl = await requestResetCallback(email, browser, jar);
 
-      const callbackResponse = await fetch(callbackUrl, {
+      const callbackResponse = await fetch(candidateRequestUrl(callbackUrl), {
         headers: { cookie: cookieHeader(jar) },
         redirect: "manual",
       });
@@ -250,9 +265,10 @@ describe("local Supabase password reset PKCE flow", () => {
         new URL(callbackResponse.headers.get("location") ?? "").pathname,
       ).toBe("/auth/update-password");
 
-      const updatePage = await fetch(new URL("/auth/update-password", appUrl), {
-        headers: { cookie: cookieHeader(jar) },
-      });
+      const updatePage = await fetch(
+        new URL("/auth/update-password", candidateAppUrl),
+        { headers: { cookie: cookieHeader(jar) } },
+      );
       expect(updatePage.status).toBe(200);
 
       const authenticatedBrowser = createBrowserSupabase(jar);
@@ -304,7 +320,7 @@ describe("local Supabase password reset PKCE flow", () => {
         password: `CatWallet-${randomUUID()}-Bb2!`,
       },
     ];
-    const admin = createClient<Database>(supabaseUrl, serviceRoleKey, {
+    const admin = createClient<Database>(supabaseUrl, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
     const jars = users.map(() => createCookieJar());
@@ -341,22 +357,22 @@ describe("local Supabase password reset PKCE flow", () => {
       expect(flowIds[1]).toBeTruthy();
       expect(flowIds[0]).not.toBe(flowIds[1]);
 
-      const crossA = await fetch(callbacks[0], {
+      const crossA = await fetch(candidateRequestUrl(callbacks[0]), {
         headers: { cookie: cookieHeader(jars[1]) },
         redirect: "manual",
       });
-      const crossB = await fetch(callbacks[1], {
+      const crossB = await fetch(candidateRequestUrl(callbacks[1]), {
         headers: { cookie: cookieHeader(jars[0]) },
         redirect: "manual",
       });
       expect(new URL(crossA.headers.get("location") ?? "").pathname).toBe("/");
       expect(new URL(crossB.headers.get("location") ?? "").pathname).toBe("/");
 
-      const correctA = await fetch(callbacks[0], {
+      const correctA = await fetch(candidateRequestUrl(callbacks[0]), {
         headers: { cookie: cookieHeader(jars[0]) },
         redirect: "manual",
       });
-      const correctB = await fetch(callbacks[1], {
+      const correctB = await fetch(candidateRequestUrl(callbacks[1]), {
         headers: { cookie: cookieHeader(jars[1]) },
         redirect: "manual",
       });
