@@ -41,17 +41,19 @@ describe("deterministic demo fixtures", () => {
     expect(demoFixtures.coolingItems).not.toHaveLength(0);
   });
 
-  it("defines the ten required screenshot targets", () => {
-    expect(screenshotTargets).toHaveLength(10);
+  it("defines the twelve required screenshot targets", () => {
+    expect(screenshotTargets).toHaveLength(12);
     expect(screenshotTargets.map((target) => target.relativePath)).toEqual([
       "docs/images/demo/en/dashboard-desktop.png",
       "docs/images/demo/en/transactions-desktop.png",
       "docs/images/demo/en/reports-desktop.png",
+      "docs/images/demo/en/budgets-desktop.png",
       "docs/images/demo/en/planning-desktop.png",
       "docs/images/demo/en/dashboard-mobile.png",
       "docs/images/demo/zh-CN/dashboard-desktop.png",
       "docs/images/demo/zh-CN/transactions-desktop.png",
       "docs/images/demo/zh-CN/reports-desktop.png",
+      "docs/images/demo/zh-CN/budgets-desktop.png",
       "docs/images/demo/zh-CN/planning-desktop.png",
       "docs/images/demo/zh-CN/dashboard-mobile.png",
     ]);

@@ -101,6 +101,57 @@ describe("account balance calculations", () => {
     ).toEqual({ amount: 100, cents: 10000 });
   });
 
+  it("subtracts only valid linked reimbursements received by the original card", () => {
+    const first = {
+      id: "purchase-a",
+      amount: "120.00",
+      date: "2026-10-10",
+      entryKind: "purchase" as const,
+      kind: "expense" as const,
+      paymentMethodId: "card-a",
+    };
+    const second = {
+      ...first,
+      id: "purchase-b",
+      amount: "70.00",
+      paymentMethodId: "card-b",
+    };
+    const credit = {
+      amount: "20.00",
+      date: "2026-10-20",
+      entryKind: "reimbursement" as const,
+      kind: "income" as const,
+      relatedTransactionId: first.id,
+      paymentMethodId: "card-a",
+    };
+    const entries = [
+      first,
+      second,
+      credit,
+      { ...credit, amount: "35.00", date: "2026-11-05" },
+      { ...credit, amount: "12.00", paymentMethodId: "bank" },
+      { ...credit, amount: "3.00", paymentMethodId: "wallet" },
+      { ...credit, paymentMethodId: "card-b" },
+      { ...credit, relatedTransactionId: "missing" },
+      { ...credit, relatedTransactionId: second.id },
+    ];
+
+    expect(
+      calculateCreditCardLiability({ cardId: "card-a", transactions: entries }),
+    ).toEqual({ amount: 65, cents: 6500 });
+    expect(
+      calculateCreditCardLiability({ cardId: "card-b", transactions: entries }),
+    ).toEqual({ amount: 70, cents: 7000 });
+    expect(
+      calculateCreditCardLiability({
+        cardId: "card-a",
+        openingBalance: "120.00",
+        openingDate: "2026-10-15",
+        transactions: entries,
+      }),
+    ).toEqual({ amount: 65, cents: 6500 });
+  });
+
   it("excludes completed future installment projections from current card liability", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-26T12:00:00.000Z"));

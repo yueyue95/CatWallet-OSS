@@ -1,6 +1,6 @@
 "use client";
 
-import { WalletCards } from "lucide-react";
+import { GuardianCat } from "@/components/guardian-cat";
 
 import { LoginCard } from "@/components/auth/login-card";
 import { useI18n } from "@/lib/i18n";
@@ -23,17 +23,17 @@ function LandingHeader({ t }: { t: Translate }) {
         className="flex items-center gap-3"
         aria-label={`CatWallet ${t("brand.nativeName")}`}
       >
-        <WalletCards className="size-10 text-primary" aria-hidden="true" />
+        <GuardianCat size={72} />
         <div className="text-left">
           <p className="text-2xl font-bold leading-none tracking-tight text-foreground">
             CatWallet
           </p>
-          <p className="mt-1 text-xs font-medium tracking-wide text-foreground/60">
+          <p className="mt-1 text-xs font-medium tracking-wide text-muted-foreground">
             {t("brand.nativeName")}
           </p>
         </div>
       </div>
-      <p className="text-foreground/60 text-sm text-center">
+      <p className="text-muted-foreground text-sm text-center">
         {t("landing.description")}
       </p>
     </header>
@@ -57,7 +57,7 @@ function LandingFeatures({ t }: { t: Translate }) {
           <h2 className="font-semibold text-foreground text-sm">
             {t(`landing.feature.${f.key}.title`)}
           </h2>
-          <p className="text-foreground/60 text-xs">
+          <p className="text-muted-foreground text-xs">
             {t(`landing.feature.${f.key}.description`)}
           </p>
         </div>
@@ -68,7 +68,7 @@ function LandingFeatures({ t }: { t: Translate }) {
 
 function LandingFooter({ t }: { t: Translate }) {
   return (
-    <footer className="text-center py-8 px-4 text-foreground/40 text-xs">
+    <footer className="text-center py-8 px-4 text-muted-foreground text-xs">
       <a
         href="https://github.com/yueyue95/CatWallet-OSS"
         target="_blank"
@@ -94,8 +94,7 @@ export function LandingContent({
       <LandingHeader t={t} />
 
       <div className="relative isolate flex min-h-0 items-center justify-center overflow-hidden px-4 py-10">
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_20%_20%,rgba(34,197,94,0.18),transparent_28%),radial-gradient(circle_at_80%_18%,rgba(236,72,153,0.14),transparent_24%),radial-gradient(circle_at_50%_88%,rgba(249,115,22,0.12),transparent_28%)]" />
-        <div className="absolute inset-x-0 top-0 -z-10 h-px bg-linear-to-r from-transparent via-green-400/60 to-transparent" />
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_35%,var(--primary-light),transparent_68%)]" />
 
         <LoginCard afterAuthPath={afterAuthPath} />
       </div>

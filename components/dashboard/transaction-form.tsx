@@ -47,6 +47,7 @@ export interface TransactionFormData {
 }
 
 type TransactionFormProps = {
+  readonly beforeFields?: React.ReactNode;
   readonly categories: TransactionFormCategory[];
   readonly createCategoryAction?: (data: CreateCategoryInput) => Promise<void>;
   readonly createPaymentMethodAction?: (
@@ -66,6 +67,7 @@ type TransactionFormProps = {
     id: string;
     name: string;
   }>;
+  readonly initialType?: TransactionFormData["type"];
   readonly successRedirect?: string;
 };
 
@@ -113,12 +115,12 @@ function fromDateInputValue(dateValue: string) {
 
 function getSubmitButtonClasses(type: TransactionFormData["type"]) {
   if (type === "expense") {
-    return "bg-linear-to-r from-rose-300 to-orange-300 hover:from-rose-400 hover:to-orange-400 text-rose-900";
+    return "bg-linear-to-r from-primary to-primary-light hover:from-primary/90 hover:to-primary/65 text-primary-foreground dark:to-primary/80";
   }
   if (type === "saving") {
     return "bg-linear-to-r from-blue-300 to-violet-300 hover:from-blue-400 hover:to-violet-400 text-blue-900";
   }
-  return "bg-linear-to-r from-emerald-300 to-blue-300 hover:from-emerald-400 hover:to-blue-400 text-emerald-900";
+  return "bg-linear-to-r from-secondary to-primary-light hover:from-secondary hover:to-primary/45 text-secondary-foreground";
 }
 
 function useBaseCategoryGroups(categories: TransactionFormCategory[]) {
@@ -1100,9 +1102,10 @@ function useTransactionFormBaseState({
   categories,
   paymentMethods,
   coolingItem,
+  initialType,
 }: Pick<
   TransactionFormProps,
-  "categories" | "coolingItem" | "paymentMethods"
+  "categories" | "coolingItem" | "initialType" | "paymentMethods"
 >) {
   const { currencySymbol, t } = useI18n();
   const router = useRouter();
@@ -1130,7 +1133,7 @@ function useTransactionFormBaseState({
     paymentMethods[0]?.id ??
     "none";
   const [formData, setFormData] = useState<TransactionFormData>({
-    type: "expense",
+    type: initialType ?? "expense",
     date: today,
     amount: coolingItem ? coolingItem.amountCents / 100 : 0,
     category: defaultCategory,
@@ -1256,10 +1259,12 @@ function useTransactionFormState({
   onSuccess,
   successRedirect,
   coolingItem,
+  initialType,
 }: Pick<
   TransactionFormProps,
   | "categories"
   | "coolingItem"
+  | "initialType"
   | "onSubmit"
   | "onSuccess"
   | "paymentMethods"
@@ -1268,6 +1273,7 @@ function useTransactionFormState({
   const base = useTransactionFormBaseState({
     categories,
     coolingItem,
+    initialType,
     paymentMethods,
   });
   const handlers = useTransactionFormHandlers({
@@ -1336,69 +1342,76 @@ function TransactionFormView(
   } = props;
 
   return (
-    <div className="w-full min-w-0">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5 min-w-0">
-        <TransactionTypeSelector {...props} />
-        <TransactionAmountSection {...props} error={errors.amount} />
+    <div className="scrollable-form-flow w-full min-w-0">
+      <form
+        onSubmit={handleSubmit}
+        className="scrollable-form-flow flex flex-col gap-5 min-w-0"
+      >
+        <div className="scrollable-form-body scrollable-form-fields">
+          {props.beforeFields}
+          <TransactionTypeSelector {...props} />
+          <TransactionAmountSection {...props} error={errors.amount} />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5 min-w-0">
-          <div className="flex flex-col gap-5 min-w-0">
-            <TransactionCategoryChips
-              {...props}
-              displayedCategoryOptions={displayedCategoryOptions}
-              error={errors.category}
-            />
-          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5 min-w-0">
+            <div className="flex flex-col gap-5 min-w-0">
+              <TransactionCategoryChips
+                {...props}
+                displayedCategoryOptions={displayedCategoryOptions}
+                error={errors.category}
+              />
+            </div>
 
-          <div className="flex flex-col gap-5 min-w-0">
-            <TransactionPaymentMethodChips
-              {...props}
-              error={errors.paymentMethod}
-            />
-            {formData.type === "expense" ? (
-              <label
-                className="flex items-center gap-2 text-sm text-foreground/80"
-                htmlFor="counts-toward-fun-money"
-              >
-                <Checkbox
-                  id="counts-toward-fun-money"
-                  checked={formData.countsTowardFunMoney}
-                  onCheckedChange={(checked) =>
-                    setFormData({
-                      ...formData,
-                      countsTowardFunMoney: checked === true,
-                    })
-                  }
-                />
-                <span>{t("transaction.countsTowardFunMoney")}</span>
-              </label>
-            ) : null}
-            <TransactionDateAndInstallments
-              {...props}
-              error={errors.date}
-              currentError={errors.currentInstallment}
-            />
-            <details className="rounded-xl border border-border/40 bg-card/40 p-4">
-              <summary className="cursor-pointer text-sm font-medium text-foreground">
-                {t("transaction.moreOptions")}
-              </summary>
-              <div className="mt-4 flex flex-col gap-5">
-                <TransactionDescriptionAndNotesFields
-                  formData={formData}
-                  setFormData={setFormData}
-                  errors={errors}
-                  t={t}
-                />
-              </div>
-            </details>
+            <div className="flex flex-col gap-5 min-w-0">
+              <TransactionPaymentMethodChips
+                {...props}
+                error={errors.paymentMethod}
+              />
+              {formData.type === "expense" ? (
+                <label
+                  className="flex items-center gap-2 text-sm text-foreground/80"
+                  htmlFor="counts-toward-fun-money"
+                >
+                  <Checkbox
+                    id="counts-toward-fun-money"
+                    checked={formData.countsTowardFunMoney}
+                    onCheckedChange={(checked) =>
+                      setFormData({
+                        ...formData,
+                        countsTowardFunMoney: checked === true,
+                      })
+                    }
+                  />
+                  <span>{t("transaction.countsTowardFunMoney")}</span>
+                </label>
+              ) : null}
+              <TransactionDateAndInstallments
+                {...props}
+                error={errors.date}
+                currentError={errors.currentInstallment}
+              />
+              <details className="rounded-xl border border-border/40 bg-card/40 p-4">
+                <summary className="cursor-pointer text-sm font-medium text-foreground">
+                  {t("transaction.moreOptions")}
+                </summary>
+                <div className="mt-4 flex flex-col gap-5">
+                  <TransactionDescriptionAndNotesFields
+                    formData={formData}
+                    setFormData={setFormData}
+                    errors={errors}
+                    t={t}
+                  />
+                </div>
+              </details>
+            </div>
           </div>
         </div>
-
-        <TransactionSubmitButton
-          isLoading={isLoading}
-          type={formData.type}
-          t={t}
-        />
+        <div className="scrollable-form-submit" data-slot="dialog-footer">
+          <TransactionSubmitButton
+            isLoading={isLoading}
+            type={formData.type}
+            t={t}
+          />
+        </div>
       </form>
 
       <TransactionFormDialogs {...props} />

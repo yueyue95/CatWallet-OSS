@@ -13,18 +13,12 @@ vi.mock("@/lib/crypto/field-encryption", () => ({
 }));
 
 function mockSupabase(
-  row: { name: string | null; email: string | null } | null,
+  stored: { name: string | null; email: string | null } | null,
 ) {
-  const maybeSingle = vi.fn().mockResolvedValue({ data: row });
-  const eq = vi.fn(() => ({ maybeSingle }));
-  const select = vi.fn(() => ({ eq }));
-
   const updateEq = vi.fn().mockResolvedValue({ error: null });
   const update = vi.fn(() => ({ eq: updateEq }));
-
-  const from = vi.fn(() => ({ select, update }));
-
-  return { from, select, eq, maybeSingle, update, updateEq };
+  const from = vi.fn(() => ({ update }));
+  return { from, update, updateEq, stored };
 }
 
 describe("ensureEncryptedProfile", () => {
@@ -37,6 +31,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).not.toHaveBeenCalled();
@@ -48,6 +43,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).toHaveBeenCalledWith({
@@ -66,6 +62,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).toHaveBeenCalledWith({
@@ -80,6 +77,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).toHaveBeenCalledWith({
@@ -94,6 +92,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).toHaveBeenCalledWith({
@@ -108,6 +107,7 @@ describe("ensureEncryptedProfile", () => {
     await ensureEncryptedProfile(supabase as never, "user-1", {
       email: "ana@example.com",
       name: "Ana",
+      stored: supabase.stored,
     });
 
     expect(supabase.update).toHaveBeenCalledWith({

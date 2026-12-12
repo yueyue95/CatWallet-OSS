@@ -10,6 +10,10 @@ import {
   WalletCards,
 } from "lucide-react";
 
+import { TransactionDisplayAmount } from "@/components/dashboard/transaction-display-amount";
+import { CompanionCat } from "@/components/guardian-preferences";
+import type { Transaction } from "@/lib/data";
+import type { CategoryBudget } from "@/lib/finance/category-budgets";
 import type { CatWalletDashboardData } from "@/lib/finance/catwallet";
 import { saveMonthlyAvailableIncomeAction } from "@/app/dashboard/actions";
 import { useI18n } from "@/lib/i18n";
@@ -18,9 +22,27 @@ import { cn } from "@/lib/utils";
 
 type CatWalletSummaryProps = {
   data: CatWalletDashboardData;
+  actualExpenses?: number;
+  budgetAlerts?: CategoryBudget[];
+  recent?: Pick<
+    Transaction,
+    | "id"
+    | "descriptionKey"
+    | "date"
+    | "amount"
+    | "type"
+    | "entryKind"
+    | "transferSide"
+    | "notes"
+  >[];
 };
 
-export function CatWalletSummary({ data }: CatWalletSummaryProps) {
+export function CatWalletSummary({
+  data,
+  actualExpenses,
+  budgetAlerts,
+  recent,
+}: CatWalletSummaryProps) {
   const router = useRouter();
   const [availableIncomeError, setAvailableIncomeError] = useState(false);
   const [savingAvailableIncome, setSavingAvailableIncome] = useState(false);
@@ -70,23 +92,29 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-            CatWallet
-          </p>
           <h1 className="mt-1 text-2xl font-bold text-foreground">
-            {t("catwallet.monthlySafeToSpend")}
+            {t("nav.overview")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{data.month}</p>
         </div>
-        <Badge variant={isVerified ? "secondary" : "outline"}>
-          {statusLabel}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={isVerified ? "secondary" : "outline"}>
+            {statusLabel}
+          </Badge>
+          <Link
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4"
+            href={"/reports?month=" + data.month}
+          >
+            {t("catwallet.openReports")}
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <SummaryMetric
-          className="border-primary/30 bg-primary/5 lg:col-span-2"
+          className="bg-primary-light lg:col-span-2"
           icon={ShieldCheck}
+          companion
           label={t("catwallet.monthlySafeToSpend")}
           value={safeValue}
           valueClassName={safeToSpend < 0 ? "text-destructive" : undefined}
@@ -158,66 +186,111 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
         ) : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <SummaryMetric
-          label={t("catwallet.cashAndDeposits")}
-          value={formatCurrency(data.totalAssets ?? 0)}
-          href={`/payments?month=${data.month}`}
-        />
-        <SummaryMetric
-          label={t("catwallet.cardLiabilities")}
-          value={formatCurrency(data.totalLiabilities ?? 0)}
-          valueClassName="text-destructive"
-          href={`/payments?month=${data.month}`}
-        />
-        <SummaryMetric
-          label={t("catwallet.netFunds")}
-          value={formatCurrency(data.netFunds ?? 0)}
-        />
-      </div>
-      {data.totalAssets === 0 &&
-      !data.accountBalances?.some(
-        (account) => account.currentBalance != null,
-      ) ? (
-        <p className="text-sm text-muted-foreground">
-          {t("catwallet.noAssetBalances")}{" "}
-          <Link
-            className="font-medium text-primary underline-offset-4 hover:underline"
-            href={`/payments?month=${data.month}`}
+      {actualExpenses !== undefined && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SummaryMetric
+            label={t("ux.monthlyActual")}
+            value={formatCurrency(actualExpenses)}
+            detail={t("ux.actualExplanation")}
+            href={"/reports?month=" + data.month}
+          />
+          <section
+            className="rounded-xl border bg-card p-4"
+            aria-label={t("ux.budgetAlerts")}
           >
-            {t("catwallet.openAccounts")}
-          </Link>
-        </p>
-      ) : null}
+            <Link
+              href={"/budgets?month=" + data.month}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
+            >
+              {t("ux.budgetAlerts")}
+            </Link>
+            {budgetAlerts?.length ? (
+              <ul className="space-y-1 text-sm">
+                {budgetAlerts.map(({ categoryId, name, status }) => (
+                  <li key={categoryId}>
+                    {t(name)} ·{" "}
+                    {t(
+                      status === "over"
+                        ? "screen.reports.categoryStatus.over"
+                        : "screen.reports.categoryStatus.near",
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t("ux.noBudgetAlerts")}
+              </p>
+            )}
+          </section>
+        </div>
+      )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryMetric
-          label={t("catwallet.incomeUsed")}
-          value={formatCurrency(data.safeToSpend.income)}
-        />
-        <SummaryMetric
-          icon={WalletCards}
-          label={t("catwallet.spent")}
-          value={formatCurrency(data.safeToSpend.spent)}
-          href={`/transactions?month=${data.month}`}
-        />
-        <SummaryMetric
-          label={t("catwallet.monthlyReserve")}
-          value={formatCurrency(data.safeToSpend.monthlyReserve ?? 0)}
-        />
-        <SummaryMetric
-          label={t("catwallet.dataUpdated")}
-          value={
-            data.refreshedAt
-              ? formatDate(data.refreshedAt, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })
-              : "—"
-          }
-          detail={t("catwallet.monthlySummaryScope")}
-        />
-      </div>
+      <details className="space-y-3 rounded-xl border border-border bg-card/70 p-4">
+        <summary className="cursor-pointer py-2 font-semibold">
+          {t("ux.accountOverview")}
+        </summary>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <SummaryMetric
+            label={t("catwallet.cashAndDeposits")}
+            value={formatCurrency(data.totalAssets ?? 0)}
+            href={`/payments?month=${data.month}`}
+          />
+          <SummaryMetric
+            label={t("catwallet.cardLiabilities")}
+            value={formatCurrency(data.totalLiabilities ?? 0)}
+            valueClassName="text-destructive"
+            href={`/payments?month=${data.month}`}
+          />
+          <SummaryMetric
+            label={t("catwallet.netFunds")}
+            value={formatCurrency(data.netFunds ?? 0)}
+          />
+        </div>
+        {data.totalAssets === 0 &&
+        !data.accountBalances?.some(
+          (account) => account.currentBalance != null,
+        ) ? (
+          <p className="text-sm text-muted-foreground">
+            {t("catwallet.noAssetBalances")}{" "}
+            <Link
+              className="font-medium text-primary underline-offset-4 hover:underline"
+              href={`/payments?month=${data.month}`}
+            >
+              {t("catwallet.openAccounts")}
+            </Link>
+          </p>
+        ) : null}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SummaryMetric
+            label={t("catwallet.incomeUsed")}
+            value={formatCurrency(data.safeToSpend.income)}
+          />
+          <SummaryMetric
+            icon={WalletCards}
+            label={t("catwallet.spent")}
+            value={formatCurrency(data.safeToSpend.spent)}
+            href={`/transactions?month=${data.month}`}
+          />
+          <SummaryMetric
+            label={t("catwallet.monthlyReserve")}
+            value={formatCurrency(data.safeToSpend.monthlyReserve ?? 0)}
+          />
+          <SummaryMetric
+            label={t("catwallet.dataUpdated")}
+            value={
+              data.refreshedAt
+                ? formatDate(data.refreshedAt, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })
+                : "—"
+            }
+            detail={t("catwallet.monthlySummaryScope")}
+          />
+        </div>
+      </details>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <SummaryMetric
@@ -233,14 +306,40 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
               ? `${t(data.nextDue.descriptionKey)} · ${formatDate(data.nextDue.date)} · ${t("catwallet.billReminderOnly")}`
               : t("catwallet.noDueExplanation")
           }
-          href={`/payments?month=${data.month}`}
+          href={"/payments?month=" + data.month + "&view=due#ledger-due"}
         />
-        <Link
-          href={`/transactions/new?month=${data.month}`}
-          className="flex items-center justify-center rounded-xl border border-primary/30 bg-primary/5 p-4 font-semibold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {t("nav.addTransaction")}
-        </Link>
+        {recent && (
+          <section
+            className="rounded-xl border bg-card p-4"
+            aria-label={t("ux.recent")}
+          >
+            <Link
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
+              href={"/transactions?month=" + data.month}
+            >
+              {t("ux.recent")}
+            </Link>
+            {recent.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("ux.ledgerEmpty")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {recent.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-2 py-2 text-sm"
+                  >
+                    <span className="min-w-0 wrap-break-word">
+                      {t(item.descriptionKey)} · {formatDate(item.date)}
+                    </span>
+                    <TransactionDisplayAmount transaction={item} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
 
       <details className="rounded-xl border border-border bg-card/70 p-4">
@@ -256,6 +355,12 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
             label={t("catwallet.incomeUsed")}
             value={formatCurrency(data.safeToSpend.income)}
           />
+          {data.safeToSpend.incomeRefunds ? (
+            <DetailRow
+              label={t("screen.reports.incomeRefundsMetric")}
+              value={formatCurrency(-data.safeToSpend.incomeRefunds)}
+            />
+          ) : null}
           <DetailRow
             label={t("catwallet.fixedCommitments")}
             value={formatCurrency(data.safeToSpend.fixedCommitments)}
@@ -278,7 +383,7 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
         </div>
         <Link
           className="mt-4 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
-          href="/reports"
+          href={"/reports?month=" + data.month}
         >
           {t("catwallet.openReports")}
         </Link>
@@ -289,6 +394,7 @@ export function CatWalletSummary({ data }: CatWalletSummaryProps) {
 
 function SummaryMetric({
   className,
+  companion,
   detail,
   href,
   icon: Icon,
@@ -297,6 +403,7 @@ function SummaryMetric({
   valueClassName,
 }: {
   className?: string;
+  companion?: boolean;
   detail?: string;
   href?: string;
   icon?: typeof WalletCards;
@@ -309,28 +416,33 @@ function SummaryMetric({
       className={cn("rounded-xl border border-border bg-card p-4", className)}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        {Icon ? (
-          <Icon className="size-4 text-primary" aria-hidden="true" />
-        ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-muted-foreground">{label}</p>
+            {Icon ? (
+              <Icon className="size-4 text-primary" aria-hidden="true" />
+            ) : null}
+          </div>
+          <p
+            className={cn(
+              "mt-3 text-xl font-semibold text-foreground",
+              valueClassName,
+            )}
+          >
+            {value}
+          </p>
+          {detail ? (
+            <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+          ) : null}
+        </div>
+        {companion && <CompanionCat size={85} greeting />}
       </div>
-      <p
-        className={cn(
-          "mt-3 text-xl font-semibold text-foreground",
-          valueClassName,
-        )}
-      >
-        {value}
-      </p>
-      {detail ? (
-        <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-      ) : null}
     </div>
   );
 
   return href ? (
     <Link
-      className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       href={href}
     >
       {content}

@@ -10,7 +10,7 @@ describe.skipIf(process.env.CATWALLET_LOCAL_RETIREMENT_TEST !== "1")(
       const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
       if (!/^(127\.0\.0\.1|localhost|192\.168\.)/.test(new URL(url).hostname))
         throw new Error("Local only");
-      const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, {
         auth: { persistSession: false },
       });
       const ids: string[] = [];

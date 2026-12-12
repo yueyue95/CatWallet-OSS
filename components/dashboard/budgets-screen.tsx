@@ -12,7 +12,6 @@ import {
   Tooltip,
 } from "recharts";
 
-import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -590,11 +589,6 @@ export function BudgetsScreen({
 
   return (
     <>
-      <PageHeader
-        title={t("screen.budgets.title")}
-        description={t("screen.budgets.track")}
-      />
-
       <BudgetsSummaryCards {...state} formatCurrency={formatCurrency} t={t} />
       <BudgetsToolbar {...state} t={t} />
 

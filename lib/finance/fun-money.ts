@@ -32,6 +32,7 @@ export function sumFunMoneyTransactions(
   const spentCents = transactions.reduce((sum, transaction) => {
     if (
       transaction.kind !== "expense" ||
+      transaction.entryKind === "income_refund" ||
       !transaction.countsTowardFunMoney ||
       transaction.deletedAt ||
       !transaction.date.startsWith(monthPrefix)

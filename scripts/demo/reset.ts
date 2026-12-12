@@ -23,7 +23,7 @@ const RUNTIME_PATH = resolve(".demo/runtime.json");
 function runSupabase(args: string[]): string {
   const executable = resolve("node_modules/supabase/dist/supabase.js");
   const result = spawnSync(process.execPath, [executable, ...args], {
-    cwd: process.cwd(),
+    cwd: process.env.CATWALLET_DEMO_WORKDIR ?? process.cwd(),
     encoding: "utf8",
     env: process.env,
   });
@@ -59,7 +59,13 @@ async function waitForPostgrestSchema(
 }
 
 export async function resetDemo(): Promise<void> {
-  runSupabase(["db", "reset", "--local", "--yes"]);
+  if (
+    process.env.CATWALLET_DEMO_WORKDIR &&
+    !process.argv.includes("--seed-only")
+  )
+    throw new Error("Alternate local demo directories require --seed-only.");
+  if (!process.argv.includes("--seed-only"))
+    runSupabase(["db", "reset", "--local", "--yes"]);
 
   const status = parseSupabaseStatusEnv(
     runSupabase(["status", "--output", "env"]),
@@ -162,6 +168,30 @@ export async function resetDemo(): Promise<void> {
 
   const everydayId = accountIds.get("Everyday Account")!;
   const visaId = accountIds.get("Demo Visa")!;
+  const groups: Record<string, string> = {
+    Rent: "Housing",
+    Groceries: "Food",
+    "Cat Food": "Shopping",
+    Coffee: "Food",
+    Books: "Shopping",
+    "Weekend Trip": "Others",
+  };
+  for (const [name, cents] of [
+    ["Food", 28000],
+    ["Housing", 180000],
+    ["Shopping", 19000],
+  ] as const) {
+    const id = categoryByName.get(name);
+    if (!id) throw new Error("Demo category missing: " + name);
+    assertResult(
+      "Seed demo category budget",
+      await supabase.rpc("set_category_budget", {
+        p_month: "2026-09-01",
+        p_category_id: id,
+        p_amount_cents: cents,
+      }),
+    );
+  }
   const ordinaryTransactions = demoFixtures.transactions.map((transaction) => ({
     user_id: userId,
     date: transaction.date,
@@ -169,7 +199,9 @@ export async function resetDemo(): Promise<void> {
     amount: transaction.amount,
     kind: transaction.kind,
     category_id: categoryByName.get(
-      transaction.kind === "income" ? "Income" : "Debt",
+      transaction.kind === "income"
+        ? "Income"
+        : (groups[transaction.description] ?? "Debt"),
     ),
     payment_method_id:
       transaction.kind === "income" ||

@@ -19,9 +19,10 @@ Steps:
 # 1. Start the local Supabase stack (applies supabase/migrations automatically)
 pnpm exec supabase start
 
-# 2. Copy the printed API URL and Publishable key into your shell
+# 2. Copy the printed API URL, Publishable key, and Secret key into your shell
 export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:56431
 export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key from `pnpm exec supabase status`>
+export SUPABASE_SECRET_KEY=<secret key from `pnpm exec supabase status`>
 
 # 3. Install Playwright browsers (first run only)
 pnpm exec playwright install --with-deps chromium

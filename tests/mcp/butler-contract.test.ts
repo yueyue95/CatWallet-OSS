@@ -31,6 +31,7 @@ describe("CatWallet Butler capability contracts", () => {
         "delete_account_transfer",
         "restore_account_transfer",
         "create_reimbursement",
+        "create_shared_expense",
         "delete_installment",
         "restore_installment",
         "create_payment_account",
@@ -63,18 +64,27 @@ describe("CatWallet Butler capability contracts", () => {
         "set_cooling_item_status",
         "delete_cooling_item",
         "set_monthly_budget",
+        "set_category_budget",
+        "clear_category_budget",
         "clear_monthly_budget",
         "set_fun_money_budget",
         "clear_fun_money_budget",
         "import_transactions",
         "undo_transaction_import",
         "restore_transaction_import",
+        "preview_reconciliation",
+        "apply_reconciliation",
+        "verify_reconciliation",
+        "undo_reconciliation",
+        "restore_reconciliation",
       ]),
     );
     expect(capabilities.userIdParameterAllowed).toBe(false);
-    expect(capabilities.writes.every((item) => item.idempotencyRequired)).toBe(
-      true,
-    );
+    expect(
+      capabilities.writes
+        .filter((item) => !item.idempotencyRequired)
+        .map((item) => item.name),
+    ).toEqual(["preview_reconciliation"]);
     expect(capabilities.restricted.map((item) => item.name)).toContain(
       "password_or_auth_mutation",
     );

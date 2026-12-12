@@ -38,10 +38,10 @@ export function PasswordRequirementsChecklist({
   return (
     <div
       aria-live="polite"
-      className="rounded-md border border-white/10 bg-zinc-900/60 p-3"
+      className="rounded-md border border-border bg-muted p-3"
       role="group"
     >
-      <p className="mb-2 text-xs font-medium text-zinc-300">
+      <p className="mb-2 text-xs font-medium text-muted-foreground">
         {t("auth.passwordRequirementsTitle")}
       </p>
       <ul className="space-y-1.5">
@@ -53,15 +53,17 @@ export function PasswordRequirementsChecklist({
               {isMet ? (
                 <Check
                   aria-hidden="true"
-                  className="size-3.5 shrink-0 text-green-400"
+                  className="size-3.5 shrink-0 text-primary"
                 />
               ) : (
                 <Circle
                   aria-hidden="true"
-                  className="size-3.5 shrink-0 text-zinc-500"
+                  className="size-3.5 shrink-0 text-muted-foreground"
                 />
               )}
-              <span className={isMet ? "text-zinc-200" : "text-zinc-400"}>
+              <span
+                className={isMet ? "text-foreground" : "text-muted-foreground"}
+              >
                 {t(requirementLabelKeys[requirement])}
               </span>
             </li>

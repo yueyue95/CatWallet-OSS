@@ -349,10 +349,12 @@ function AuthTitleBlock({ descriptionKey, titleKey }: AuthTitleBlockProps) {
   const { t } = useI18n();
   return (
     <div className="space-y-3">
-      <h1 className="text-3xl font-bold tracking-normal text-white">
+      <h1 className="text-3xl font-bold tracking-normal text-foreground">
         {t(titleKey)}
       </h1>
-      <p className="text-sm leading-6 text-zinc-300">{t(descriptionKey)}</p>
+      <p className="text-sm leading-6 text-muted-foreground">
+        {t(descriptionKey)}
+      </p>
     </div>
   );
 }
@@ -363,19 +365,14 @@ function SocialAuthOptions({
   const { t } = useI18n();
   return (
     <>
-      <div className="my-7 grid grid-cols-4 gap-2" aria-hidden="true">
-        <div className="h-1.5 rounded-full bg-primary" />
-        <div className="h-1.5 rounded-full bg-orange-500" />
-        <div className="h-1.5 rounded-full bg-pink-500" />
-        <div className="h-1.5 rounded-full bg-purple-500" />
+      <div className="mt-6">
+        <GoogleLoginButton afterAuthPath={afterAuthPath} />
       </div>
 
-      <GoogleLoginButton afterAuthPath={afterAuthPath} />
-
-      <div className="my-5 flex items-center gap-3 text-xs uppercase text-zinc-500">
-        <div className="h-px flex-1 bg-white/10" />
+      <div className="my-5 flex items-center gap-3 text-xs uppercase text-muted-foreground">
+        <div className="h-px flex-1 bg-border" />
         <span>{t("auth.orContinueWithEmail")}</span>
-        <div className="h-px flex-1 bg-white/10" />
+        <div className="h-px flex-1 bg-border" />
       </div>
     </>
   );
@@ -413,21 +410,21 @@ function SingleNameField({
   const { t } = useI18n();
   return (
     <div className="space-y-2">
-      <Label htmlFor={id} className="text-zinc-200">
+      <Label htmlFor={id} className="text-foreground">
         {t(labelKey)}
       </Label>
       <Input
         id={id}
         autoComplete={autoComplete}
         aria-invalid={Boolean(error)}
-        className="h-11 border-white/10 bg-zinc-900/80 text-white"
+        className="h-11 border-input bg-background text-foreground"
         disabled={isLoading}
         onChange={(event) => onChange(event.target.value)}
         type="text"
         value={value}
       />
       {error ? (
-        <p className="text-sm text-red-300" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}
@@ -479,21 +476,21 @@ function EmailField({ email, error, isLoading, onChange }: EmailFieldProps) {
   const { t } = useI18n();
   return (
     <div className="space-y-2">
-      <Label htmlFor="auth-email" className="text-zinc-200">
+      <Label htmlFor="auth-email" className="text-foreground">
         {t("auth.email")}
       </Label>
       <Input
         id="auth-email"
         autoComplete="email"
         aria-invalid={Boolean(error)}
-        className="h-11 border-white/10 bg-zinc-900/80 text-white"
+        className="h-11 border-input bg-background text-foreground"
         disabled={isLoading}
         onChange={(event) => onChange(event.target.value)}
         type="email"
         value={email}
       />
       {error ? (
-        <p className="text-sm text-red-300" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}
@@ -584,13 +581,13 @@ function SubmitSection({
   return (
     <>
       {formError ? (
-        <p className="text-center text-sm text-red-300" role="alert">
+        <p className="text-center text-sm text-destructive" role="alert">
           {formError}
         </p>
       ) : null}
 
       <Button
-        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_32px_rgba(34,197,94,0.25)] hover:bg-primary/90"
+        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         disabled={isLoading}
         size="lg"
         type="submit"
@@ -616,14 +613,14 @@ function ModeSwitchLinks({ mode, onModeChange }: ModeSwitchLinksProps) {
     return (
       <div className="mt-5 justify-around flex flex-row items-center gap-2 text-sm">
         <button
-          className="text-zinc-300 underline-offset-4 hover:text-white hover:underline cursor-pointer"
+          className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline cursor-pointer"
           onClick={() => onModeChange("reset")}
           type="button"
         >
           {t("auth.forgotPassword")}
         </button>
         <button
-          className="text-zinc-300 underline-offset-4 hover:text-white hover:underline cursor-pointer"
+          className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline cursor-pointer"
           onClick={() => onModeChange("signUp")}
           type="button"
         >
@@ -636,7 +633,7 @@ function ModeSwitchLinks({ mode, onModeChange }: ModeSwitchLinksProps) {
   return (
     <div className="mt-5 justify-around flex flex-row items-center gap-2 text-sm">
       <button
-        className="text-zinc-300 underline-offset-4 hover:text-white hover:underline cursor-pointer"
+        className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline cursor-pointer"
         onClick={() => onModeChange("signIn")}
         type="button"
       >
@@ -661,7 +658,7 @@ function LocalMailboxHint() {
   if (!isLocalHost) return null;
 
   return (
-    <p className="mt-3 text-center text-xs leading-5 text-zinc-400">
+    <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
       {t("auth.localMailboxHint")}{" "}
       <a
         className="text-primary underline underline-offset-4 hover:text-primary/80"
@@ -840,7 +837,7 @@ export function LoginCard({
   } = useLoginCardController(afterAuthPath);
 
   return (
-    <section className="w-full max-w-md rounded-lg border border-white/10 bg-zinc-950/88 p-6 shadow-2xl shadow-green-950/30 backdrop-blur md:p-8">
+    <section className="w-full max-w-md rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm md:p-8">
       <AuthCardHeader />
       <AuthTitleBlock
         descriptionKey={modeCopy.descriptionKey}
@@ -862,7 +859,7 @@ export function LoginCard({
       />
 
       {statusMessage ? (
-        <output className="mt-4 block text-center text-sm text-zinc-300">
+        <output className="mt-4 block text-center text-sm text-muted-foreground">
           {statusMessage}
         </output>
       ) : null}
@@ -871,7 +868,7 @@ export function LoginCard({
 
       <ModeSwitchLinks mode={mode} onModeChange={updateMode} />
 
-      <p className="mt-6 text-center text-xs leading-5 text-zinc-500">
+      <p className="mt-6 text-center text-xs leading-5 text-muted-foreground">
         {t("auth.footer")}
       </p>
     </section>

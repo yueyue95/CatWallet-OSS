@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { ArrowRightLeft, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogFormBody,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -248,31 +249,49 @@ function TransferDetailFields({
 function TransferFormDialog({
   controller,
 }: {
-  controller: ReturnType<typeof useTransferController>;
+  controller: Omit<
+    Pick<
+      ReturnType<typeof useTransferController>,
+      | "accounts"
+      | "editing"
+      | "form"
+      | "open"
+      | "pending"
+      | "setForm"
+      | "setOpen"
+      | "submit"
+    >,
+    "setOpen"
+  > & { setOpen: (open: boolean) => void };
 }) {
   const { t } = useI18n();
   return (
     <Dialog open={controller.open} onOpenChange={controller.setOpen}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t(controller.editing ? "transfers.edit" : "transfers.add")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("transfers.formDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <TransferAccountFields
-            accounts={controller.accounts}
-            form={controller.form}
-            setForm={controller.setForm}
-          />
-          <TransferDetailFields
-            form={controller.form}
-            setForm={controller.setForm}
-          />
-        </div>
+      <DialogContent
+        formHeader={
+          <DialogHeader>
+            <DialogTitle>
+              {t(controller.editing ? "transfers.edit" : "transfers.add")}
+            </DialogTitle>
+            <DialogDescription>
+              {t("transfers.formDescription")}
+            </DialogDescription>
+          </DialogHeader>
+        }
+      >
+        <DialogFormBody>
+          <div className="grid gap-3">
+            <TransferAccountFields
+              accounts={controller.accounts}
+              form={controller.form}
+              setForm={controller.setForm}
+            />
+            <TransferDetailFields
+              form={controller.form}
+              setForm={controller.setForm}
+            />
+          </div>
+        </DialogFormBody>
         <DialogFooter>
           <Button
             type="button"
@@ -291,6 +310,53 @@ function TransferFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type AccountTransferDialogProps = Pick<
+  AccountTransfersPanelProps,
+  "createAction" | "paymentMethods"
+> & {
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
+};
+
+export function AccountTransferDialog({
+  createAction,
+  onOpenChange,
+  open,
+  paymentMethods,
+}: AccountTransferDialogProps) {
+  const { t } = useI18n();
+  const [form, setForm] = useState<TransferForm>(newForm);
+  const [pending, startTransition] = useTransition();
+  const submit = () => {
+    const input = parseTransferForm(form);
+    if (!input) return toast.error(t("transfers.invalid"));
+    startTransition(async () => {
+      try {
+        await createAction({ ...input, idempotencyKey: crypto.randomUUID() });
+        setForm(newForm());
+        onOpenChange(false);
+        toast.success(t("transfers.saved"));
+      } catch {
+        toast.error(t("transfers.saveError"));
+      }
+    });
+  };
+  return (
+    <TransferFormDialog
+      controller={{
+        accounts: transferAccounts(paymentMethods),
+        editing: null,
+        form,
+        open,
+        pending,
+        setForm,
+        setOpen: onOpenChange,
+        submit,
+      }}
+    />
   );
 }
 
@@ -353,21 +419,13 @@ export function AccountTransfersPanel(props: AccountTransfersPanelProps) {
     controller.accounts.find((account) => account.id === id)?.label ?? id;
   return (
     <section className="mb-4 rounded-xl border border-border/50 bg-card/40 p-4">
-      <div className="flex items-center justify-between gap-3">
+      <div>
         <div>
           <h2 className="font-semibold">{t("transfers.title")}</h2>
           <p className="text-sm text-muted-foreground">
             {t("transfers.description")}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => controller.openForm(null)}
-        >
-          <ArrowRightLeft className="mr-2 size-4" />
-          {t("transfers.add")}
-        </Button>
       </div>
       {props.transfers.length > 0 && (
         <div className="mt-3 space-y-2">

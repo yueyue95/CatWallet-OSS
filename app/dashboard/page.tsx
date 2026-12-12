@@ -1,7 +1,18 @@
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/dashboard/app-shell";
-import { getUserContext } from "@/lib/finance/transactions";
+import { getMonthlyReport } from "@/lib/finance/monthly-report";
+import {
+  categoryBudgetToday,
+  listCategoryBudgets,
+} from "@/lib/finance/category-budgets";
+import { DEFAULT_MCP_TIME_ZONE } from "@/mcp/timezone";
+import { withCategoryBudgetLabels } from "@/lib/i18n/category-budget-labels";
+import {
+  getTransactionFormOptions,
+  getUserContext,
+  listTransactions,
+} from "@/lib/finance/transactions";
 import { CatWalletSummary } from "@/components/dashboard/catwallet-summary";
 import { getCatWalletDashboardData } from "@/lib/finance/catwallet";
 
@@ -35,12 +46,32 @@ async function DashboardContent({
   userContext: Awaited<ReturnType<typeof getUserContext>>;
 }) {
   const dashboardMonth = resolveDashboardMonth(selectedMonth);
-  const catWalletData = await getCatWalletDashboardData(
-    dashboardMonth,
-    userContext,
-  );
+  const [catWalletData, report, budgets, recent] = await Promise.all([
+    getCatWalletDashboardData(dashboardMonth, userContext),
+    getMonthlyReport(userContext.userId, dashboardMonth, userContext),
+    listCategoryBudgets(
+      userContext,
+      dashboardMonth,
+      categoryBudgetToday(DEFAULT_MCP_TIME_ZONE),
+    ),
+    listTransactions({ month: dashboardMonth, limit: 3, userContext }),
+  ]);
 
-  return <CatWalletSummary data={catWalletData} />;
+  const alerts = budgets
+    .filter(({ status }) => status === "near" || status === "over")
+    .slice(0, 2);
+  const { categories } = alerts.length
+    ? await getTransactionFormOptions({ userContext })
+    : { categories: [] };
+
+  return (
+    <CatWalletSummary
+      data={catWalletData}
+      actualExpenses={report.core.actualExpenses}
+      budgetAlerts={withCategoryBudgetLabels(alerts, categories)}
+      recent={recent.slice(0, 3)}
+    />
+  );
 }
 
 function resolveDashboardMonth(value?: string) {

@@ -3,7 +3,7 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 <p align="center">
-  <img src="./public/catwallet-wordmark.svg" width="420" alt="CatWallet cat-eared wallet wordmark">
+  <img src="./public/guardian-cat.svg" width="144" alt="Guardian Cat holding a pink wallet">
 </p>
 
 <p align="center"><strong>Privacy-first, self-hosted personal finance with MCP-powered AI assistance.</strong></p>
@@ -11,6 +11,10 @@
 [![CatWallet CI](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/ci.yml/badge.svg)](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/codeql-analysis.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+
+Start on Home to see what is safe to spend. Open the ledger to check transactions and card debt, or use the center action on mobile to record an expense, income, transfer or reimbursement. Budgets shows your share and projected spending by category. Reports explains gross spending, reimbursements and net balance.
+
+If a friend pays you back next month, the food budget credits the original meal month while the receiving account shows the actual deposit date. Returning money you received is an income refund. It reduces net income in the payout month without inflating spending.
 
 ## Product screenshots
 
@@ -22,9 +26,11 @@ All screenshots below are generated from the real local UI with deterministic fi
 | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | ![English transaction center with fictional categorized activity](./docs/images/demo/en/transactions-desktop.png) | ![English reports screen with fictional monthly trends](./docs/images/demo/en/reports-desktop.png) |
 
-| Planning                                                                                                | Mobile dashboard                                                                                |
-| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| ![English installment planning screen with fictional plans](./docs/images/demo/en/planning-desktop.png) | ![English CatWallet dashboard at a mobile viewport](./docs/images/demo/en/dashboard-mobile.png) |
+| Monthly category budgets                                                   | Installment plans                                                   |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| ![Budget usage and projections](./docs/images/demo/en/budgets-desktop.png) | ![Installment schedule](./docs/images/demo/en/planning-desktop.png) |
+
+<img src="./docs/images/demo/en/dashboard-mobile.png" width="320" alt="Mobile Home and five navigation actions">
 
 ## The problem CatWallet solves
 
@@ -42,6 +48,8 @@ Personal-finance tools often trade privacy for convenience or flatten cash flow,
 - **Budgets and reports:** category limits, gross and reimbursed spending, personal share, monthly detail, trends, cumulative balances, and exports.
 - **Goals and cooling list:** goal funding plus a deliberate waiting period for optional purchases.
 - **MCP assistance:** read tools and explicitly authorized mutations for compatible AI clients.
+- **Shared expenses and cards** — Link partial reimbursements to the original purchase. Same-card credits reduce debt. Cash refunds credit the receiving account. Card payments settle debt separately.
+- **MCP reconciliation** — Preview normalized rows for one account, apply, verify, undo or restore. Read the [upgrade and signing guide](./docs/upgrade.md) before deploying.
 
 ## AI and MCP boundary
 
@@ -122,7 +130,7 @@ pnpm demo:reset
 pnpm demo:screenshots
 ```
 
-The second command resets the local database again, launches the real app, captures ten Playwright screenshots, and builds a contact sheet. Runtime credentials and the generated encryption key live only under ignored `.demo/`. See [Demo data and screenshots](./docs/demo.md).
+The second command resets the local database again, launches the real app, captures twelve Playwright screenshots, and builds a contact sheet. Runtime credentials and the generated encryption key live only under ignored `.demo/`. See [Demo data and screenshots](./docs/demo.md).
 
 ## MCP configuration
 

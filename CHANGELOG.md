@@ -8,6 +8,10 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ### Added
 
+- Guardian Cat desktop and mobile navigation, pinned mobile form actions and bilingual screenshots from a fictional local ledger.
+- Shared expenses, monthly category budgets, signed reconciliation batches and statement-backed installment schedules.
+- Linked income refunds, same-card reimbursement credits and separate card payment reporting. See [upgrade notes](docs/upgrade.md).
+
 - Local Supabase integration coverage for transaction commit boundaries and idempotent retries.
 - Simplified CatWallet navigation and quick-entry transaction flow for daily use.
 - Simplified Chinese translations for the primary dashboard, transaction, budget, report, and settings actions.

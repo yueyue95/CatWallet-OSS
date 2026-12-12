@@ -10,7 +10,7 @@ test("configures a category budget and sees it reflected on the Budgets page", a
 
   const dialog = page.getByRole("dialog");
   await dialog.locator("#category-name").fill(categoryName);
-  await dialog.locator("#category-limit").pressSequentially("30000");
+  await dialog.locator("#category-limit").pressSequentially("31793");
   await dialog.getByRole("button", { name: "Create category" }).click();
 
   await expect(page.getByText("Category created successfully.")).toBeVisible();
@@ -18,7 +18,37 @@ test("configures a category budget and sees it reflected on the Budgets page", a
 
   await page.goto("/budgets");
 
-  await expect(page.getByRole("heading", { name: "Budgets" })).toBeVisible();
-  await expect(page.getByText("Category Budgets")).toBeVisible();
-  await expect(page.getByText(categoryName, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Budgets", level: 2, exact: true }),
+  ).toBeVisible();
+  const monthly = page.getByRole("region", {
+    name: "Category Budgets",
+    exact: true,
+  });
+  const category = monthly.getByRole("article").filter({
+    has: page.getByRole("heading", {
+      name: categoryName + " (0)",
+      exact: true,
+    }),
+  });
+  await expect(
+    monthly.getByRole("heading", {
+      name: "Category Budgets",
+      level: 2,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    category.getByText("Budget not set", { exact: true }),
+  ).toBeVisible();
+
+  const historical = page.getByText("Historical budgets and group details", {
+    exact: true,
+  });
+  await historical.click();
+  const history = page.locator("details").filter({ has: historical });
+  await expect(history.getByText(categoryName, { exact: true })).toBeVisible();
+  await expect(
+    history.getByText("RM 0.00 / RM 317.93", { exact: true }),
+  ).toBeVisible();
 });

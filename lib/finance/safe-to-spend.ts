@@ -20,6 +20,7 @@ export type SafeToSpendInput = {
   dataQuality?: "verified" | "partial" | "unreconciled";
   income: number;
   incomeIsForecast?: boolean;
+  incomeRefunds?: number;
   spent: number;
   fixedCommitments: SafeToSpendCommitment[];
   futureReserves: number;
@@ -33,6 +34,8 @@ export type SafeToSpendResult = {
   dataQuality: "verified" | "partial" | "unreconciled";
   income: number;
   incomeIsForecast: boolean;
+  incomeRefunds?: number;
+  netIncome?: number;
   fixedCommitments: number;
   paidFixedCommitments: number;
   futureReserves: number;
@@ -101,6 +104,8 @@ export function calculateSafeToSpend(
   input: SafeToSpendInput,
 ): SafeToSpendResult {
   const income = finiteNonNegative(input.income);
+  const incomeRefunds = finiteNonNegative(input.incomeRefunds);
+  const netIncome = income - incomeRefunds;
   const spent = finiteNonNegative(input.spent);
   const futureReserves = finiteNonNegative(input.futureReserves);
   const longTermSavings = finiteNonNegative(input.longTermSavings);
@@ -145,12 +150,12 @@ export function calculateSafeToSpend(
       ? regularSpent
       : finiteNonNegative(input.unprepaidDailySpent);
   const safeToSpend = useV1Formula
-    ? income -
+    ? netIncome -
       remainingFixedCommitments -
       unpaidDueCommitments -
       monthlyReserve -
       unprepaidDailySpent
-    : income -
+    : netIncome -
       remainingFixedCommitments -
       futureReserves -
       longTermSavings -
@@ -162,6 +167,7 @@ export function calculateSafeToSpend(
     incomeIsForecast: input.incomeIsForecast ?? false,
     futureReserves,
     income,
+    ...(incomeRefunds > 0 ? { incomeRefunds, netIncome } : {}),
     longTermSavings,
     monthlyReserve,
     paidFixedCommitments: totals.paid,

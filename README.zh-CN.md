@@ -3,7 +3,7 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 <p align="center">
-  <img src="./public/catwallet-wordmark.svg" width="420" alt="带猫耳钱包图形的 CatWallet 标志">
+  <img src="./public/guardian-cat.svg" width="144" alt="守护喵抱着粉色钱包">
 </p>
 
 <p align="center"><strong>隐私优先、可自行托管，并由 MCP AI 助手协助管理的个人财务工具。</strong></p>
@@ -11,6 +11,10 @@
 [![CatWallet CI](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/ci.yml/badge.svg)](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/yueyue95/CatWallet-OSS/actions/workflows/codeql-analysis.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+
+从「首页」看这个月还能花多少，在「账本」核对交易和卡债。手机底部的「记一笔」可直接选择支出、收入、转账或报销。「预算」按分类显示实际承担与月底预测，「报告」解释订单总额、回款和净结余。
+
+例如，朋友在下个月归还聚餐垫款，食品预算会回冲原消费月，收款账户仍按实际到账日记账。退回先前收到的钱则记为收入冲回，减少退款当月净收入，不增加消费。
 
 ## 产品截图
 
@@ -22,9 +26,11 @@
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | ![包含虚构分类交易的中文交易中心](./docs/images/demo/zh-CN/transactions-desktop.png) | ![包含虚构月度趋势的中文报告页面](./docs/images/demo/zh-CN/reports-desktop.png) |
 
-| 规划                                                                             | 移动端仪表盘                                                                          |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| ![包含虚构分期计划的中文分期页面](./docs/images/demo/zh-CN/planning-desktop.png) | ![移动端视口下的 CatWallet 中文仪表盘](./docs/images/demo/zh-CN/dashboard-mobile.png) |
+| 分类预算与预测                                            | 分期计划                                                   |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| ![分类预算](./docs/images/demo/zh-CN/budgets-desktop.png) | ![分期计划](./docs/images/demo/zh-CN/planning-desktop.png) |
+
+<img src="./docs/images/demo/zh-CN/dashboard-mobile.png" width="320" alt="手机首页与五个导航入口">
 
 ## CatWallet 解决什么问题
 
@@ -42,6 +48,8 @@
 - **预算与报告：**分类额度、订单总额、已报销与个人承担、月度明细、趋势、累计结余和导出。
 - **目标与冷静期：**目标资金流水，以及非必要购买的等待清单。
 - **MCP 助手：**为兼容 AI 客户端提供只读工具和需明确授权的写入操作。
+- **团购与卡债**：分笔回款可关联原消费。退回原卡的款项减少卡债，退到其他账户的款项只增加实际收款余额。信用卡还款单独结算。
+- **MCP 对账**：先预览单账户的标准化来源行，再提交、核验、撤销或恢复。部署前请阅读[升级与验签配置](./docs/upgrade.md)。
 
 ## AI 与 MCP 边界
 
@@ -122,7 +130,7 @@ pnpm demo:reset
 pnpm demo:screenshots
 ```
 
-第二条命令会再次重置本地数据库，启动真实应用，用 Playwright 生成十张截图和一张 contact sheet。运行时凭据和临时加密 key 只保存在被忽略的 `.demo/`。参见 [Demo 数据与截图](./docs/demo.md)。
+第二条命令会再次重置本地数据库，启动真实应用，用 Playwright 生成十二张截图和一张 contact sheet。运行时凭据和临时加密 key 只保存在被忽略的 `.demo/`。参见 [Demo 数据与截图](./docs/demo.md)。
 
 ## MCP 配置
 

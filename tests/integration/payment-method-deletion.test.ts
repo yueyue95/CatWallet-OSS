@@ -9,7 +9,7 @@ const runLocal =
   process.env.CATWALLET_RUN_LOCAL_PAYMENT_METHOD_DELETION_TESTS === "1";
 const localUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const secretKey = process.env.SUPABASE_SECRET_KEY ?? "";
 
 let admin: SupabaseClient;
 let clientA: SupabaseClient;
@@ -84,10 +84,10 @@ describe.skipIf(!runLocal)("local payment method deletion", () => {
         "Payment deletion tests are restricted to local Supabase",
       );
     }
-    if (!serviceRoleKey) {
+    if (!secretKey) {
       throw new Error("Local payment deletion tests require a service key");
     }
-    admin = createClient(localUrl, serviceRoleKey, {
+    admin = createClient(localUrl, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
     clientA = await createUserClient();

@@ -11,6 +11,7 @@ const {
   updateFixedCommitment,
   createAccountTransferWithResult,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   deleteAccountTransfer,
   restoreAccountTransfer,
   updateAccountTransfer,
@@ -28,6 +29,7 @@ const {
   updateFixedCommitment: vi.fn(),
   createAccountTransferWithResult: vi.fn(),
   createReimbursementWithResult: vi.fn(),
+  createSharedExpenseWithResult: vi.fn(),
   deleteAccountTransfer: vi.fn(),
   restoreAccountTransfer: vi.fn(),
   updateAccountTransfer: vi.fn(),
@@ -46,6 +48,7 @@ vi.mock("@/lib/finance/transactions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/finance/transactions")>()),
   createAccountTransferWithResult,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   deleteAccountTransfer,
   restoreAccountTransfer,
   updateAccountTransfer,
@@ -70,6 +73,7 @@ import {
   createAccountTransferMutation,
   createFixedCommitmentMutation,
   createReimbursementMutation,
+  createSharedExpenseMutation,
   addBalanceAdjustmentMutation,
   deleteAccountTransferMutation,
   deleteTransactionMutation,
@@ -128,6 +132,11 @@ describe("Butler budget mutations", () => {
     });
     createReimbursementWithResult.mockResolvedValue({
       transactionId: ENTITY_ID,
+    });
+    createSharedExpenseWithResult.mockResolvedValue({
+      replayed: false,
+      sharedExpenseId: ENTITY_ID,
+      transactionId: USER_ID,
     });
     updateAccountTransfer.mockResolvedValue(2);
     deleteAccountTransfer.mockResolvedValue(2);
@@ -308,6 +317,27 @@ describe("Butler budget mutations", () => {
       },
       context(),
     );
+    await createSharedExpenseMutation(
+      {
+        amount: 9.5,
+        categoryId: ENTITY_ID,
+        countsTowardFunMoney: false,
+        date: "2026-09-30",
+        description: "Breakfast",
+        idempotencyKey: "shared-expense-key",
+        members: [
+          {
+            amount: 1.5,
+            name: "Alice",
+            paymentAccountId: USER_ID,
+            receivedDate: "2026-09-30",
+            status: "received",
+          },
+        ],
+        paymentAccountId: USER_ID,
+      },
+      context(),
+    );
 
     expect(createAccountTransferWithResult).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: ENTITY_ID }),
@@ -332,6 +362,10 @@ describe("Butler budget mutations", () => {
         idempotencyKey: ENTITY_ID,
         paymentMethod: USER_ID,
       }),
+      expect.anything(),
+    );
+    expect(createSharedExpenseWithResult).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: ENTITY_ID }),
       expect.anything(),
     );
   });

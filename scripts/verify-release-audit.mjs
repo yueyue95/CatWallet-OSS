@@ -1,9 +1,5 @@
 import { spawnSync } from "node:child_process";
 
-const allowedAdvisory = "GHSA-vfj7-8cjw-p6xm";
-const allowedPath =
-  ".>eslint-config-next>@next/eslint-plugin-next>fast-glob>micromatch>braces";
-
 function runAudit(args) {
   const pnpmPath = process.env.npm_execpath;
   if (!pnpmPath) {
@@ -27,6 +23,7 @@ function runAudit(args) {
     throw new Error("pnpm audit returned no JSON output");
   }
 
+  if (result.status !== 0) throw new Error("Dependency audit did not pass.");
   return JSON.parse(output);
 }
 
@@ -37,43 +34,17 @@ function totalVulnerabilities(report) {
   );
 }
 
-const productionReport = runAudit(["--prod"]);
-if (totalVulnerabilities(productionReport) !== 0) {
-  throw new Error(
-    "Production dependency audit must contain zero vulnerabilities",
+for (const args of [["--prod"], []]) {
+  const report = runAudit(args);
+  if (
+    totalVulnerabilities(report) !== 0 ||
+    Object.keys(report.advisories ?? {}).length !== 0
+  ) {
+    throw new Error("Both audits require zero vulnerabilities.");
+  }
+  console.log(
+    args.length
+      ? "Production-only audit: 0 vulnerabilities"
+      : "Full audit: 0 vulnerabilities",
   );
 }
-
-const fullReport = runAudit([]);
-const advisories = Object.values(fullReport.advisories ?? {});
-const vulnerabilities = fullReport.metadata.vulnerabilities;
-
-if (
-  advisories.length !== 1 ||
-  vulnerabilities.high !== 1 ||
-  vulnerabilities.critical !== 0 ||
-  totalVulnerabilities(fullReport) !== 1
-) {
-  throw new Error("Full audit differs from the single approved High advisory");
-}
-
-const advisory = advisories[0];
-const findings = advisory.findings ?? [];
-if (
-  advisory.github_advisory_id !== allowedAdvisory ||
-  advisory.module_name !== "braces" ||
-  advisory.severity !== "high" ||
-  findings.length !== 1 ||
-  findings[0].dev !== true ||
-  findings[0].paths?.length !== 1 ||
-  findings[0].paths[0] !== allowedPath
-) {
-  throw new Error(
-    "The audit finding does not match the approved dev-only path",
-  );
-}
-
-console.log("Production-only audit: 0 vulnerabilities");
-console.log(
-  `Full audit: 1 High / 0 Critical (${allowedAdvisory}, ESLint dev toolchain only)`,
-);

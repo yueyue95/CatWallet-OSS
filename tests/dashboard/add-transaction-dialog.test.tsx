@@ -39,6 +39,12 @@ const translations: Record<string, string> = {
   "transaction.descriptionPlaceholder": "e.g. Groceries",
   "transaction.recordSuccess": "Transaction saved",
   "transaction.recordError": "Could not save transaction",
+  "entry.expense": "Expense",
+  "entry.income": "Income",
+  "entry.saving": "Saving",
+  "entry.transfer": "Account transfer",
+  "entry.reimbursement": "Record reimbursement",
+  "entry.sharedExpense": "Shared expense",
   "data.category.rent": "Rent",
 };
 
@@ -98,6 +104,56 @@ describe("AddTransactionDialog", () => {
     expect(screen.queryByText("Add transaction")).not.toBeInTheDocument();
   });
 
+  it("offers all six money actions from one entry surface", () => {
+    render(
+      <AddTransactionDialog
+        open
+        onOpenChange={vi.fn()}
+        categories={categories}
+        paymentMethods={paymentMethods}
+        onSubmit={vi
+          .fn()
+          .mockResolvedValue({ ok: true, transactionId: "test-id" })}
+        onSelectReimbursement={vi.fn()}
+        onSelectSharedExpense={vi.fn()}
+        onSelectTransfer={vi.fn()}
+      />,
+    );
+
+    for (const name of [
+      "Expense",
+      "Income",
+      "Saving",
+      "Account transfer",
+      "Record reimbursement",
+      "Shared expense",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("routes linked actions through the unified chooser", () => {
+    const onSelectTransfer = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <AddTransactionDialog
+        open
+        onOpenChange={onOpenChange}
+        categories={categories}
+        paymentMethods={paymentMethods}
+        onSubmit={vi
+          .fn()
+          .mockResolvedValue({ ok: true, transactionId: "test-id" })}
+        onSelectTransfer={onSelectTransfer}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Account transfer" }));
+
+    expect(onSelectTransfer).toHaveBeenCalledOnce();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("awaits the parent onSubmit and then closes the dialog via onOpenChange(false)", async () => {
     const onSubmit = vi
       .fn()
@@ -116,6 +172,7 @@ describe("AddTransactionDialog", () => {
 
     expect(screen.getByText("Add transaction")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Expense" }));
     fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
 
@@ -144,6 +201,7 @@ describe("AddTransactionDialog", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Expense" }));
     fillRequiredFields();
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
 

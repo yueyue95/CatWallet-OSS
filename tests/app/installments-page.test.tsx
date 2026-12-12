@@ -37,7 +37,7 @@ import InstallmentsPage from "@/app/installments/page";
 
 describe("InstallmentsPage", () => {
   it("loads only active installment plans for the normal page", async () => {
-    render(await InstallmentsPage());
+    render(await InstallmentsPage({}));
 
     expect(screen.getByText("Installments screen active")).toBeInTheDocument();
     expect(mocks.getInstallmentOverview).toHaveBeenCalledWith({

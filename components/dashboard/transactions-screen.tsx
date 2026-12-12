@@ -1,5 +1,8 @@
 "use client";
 
+import { TransactionDisplayAmount } from "@/components/dashboard/transaction-display-amount";
+import { CompanionCat } from "@/components/guardian-preferences";
+
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   MoreHorizontal,
+  HandCoins,
   Pencil,
   PiggyBank,
   Plus,
@@ -24,8 +28,13 @@ import { toast } from "sonner";
 import type { CreateTransactionResult } from "@/lib/finance/transaction-result";
 
 import { AddTransactionDialog } from "@/components/dashboard/add-transaction-dialog";
-import { AccountTransfersPanel } from "@/components/dashboard/account-transfers-panel";
+import {
+  AccountTransferDialog,
+  AccountTransfersPanel,
+} from "@/components/dashboard/account-transfers-panel";
 import { ReimbursementDialog } from "@/components/dashboard/reimbursement-dialog";
+import { ReceiveSharedExpenseDialog } from "@/components/dashboard/receive-shared-expense-dialog";
+import { SharedExpenseDialog } from "@/components/dashboard/shared-expense-dialog";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { type TransactionFormData } from "@/components/dashboard/transaction-form";
 import { CurrencyInput } from "@/components/dashboard/form-inputs/currency-input";
@@ -48,6 +57,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogFormBody,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -84,7 +94,9 @@ import {
   type CreateCategoryInput,
   type CreateAccountTransferInput,
   type CreateReimbursementInput,
+  type CreateSharedExpenseInput,
   type NewTransactionInput,
+  type ReceiveSharedExpenseMemberInput,
   type UpdateTransactionInput,
   type UpdateAccountTransferInput,
   type CreatePaymentMethodInput,
@@ -151,6 +163,12 @@ type TransactionsScreenProps = {
   readonly createReimbursementAction?: (
     data: CreateReimbursementInput,
   ) => Promise<{ transactionId: string }>;
+  readonly createSharedExpenseAction?: (
+    data: CreateSharedExpenseInput,
+  ) => Promise<{ sharedExpenseId: string; transactionId: string }>;
+  readonly receiveSharedExpenseMemberAction?: (
+    data: ReceiveSharedExpenseMemberInput,
+  ) => Promise<{ transactionId: string }>;
   readonly deleteAccountTransferAction?: (data: {
     expectedRevision: number;
     id: string;
@@ -164,6 +182,7 @@ type TransactionsScreenProps = {
   readonly deleteTransactionAction: (transactionId: string) => Promise<void>;
   readonly monthlySummary: {
     totalIncome: number;
+    incomeRefunds?: number;
     totalExpenses: number;
     totalSavings: number;
   };
@@ -201,14 +220,6 @@ function normalizeSearchValue(value: string) {
 
 function isSubscriptionTransaction(transaction: Transaction) {
   return transaction.notes?.startsWith("subscription") ?? false;
-}
-
-function getTransactionAmountColorClass(
-  transaction: Pick<Transaction, "type" | "group">,
-) {
-  if (transaction.type === "income") return "text-income";
-  if (transaction.group === "savings") return "text-savings";
-  return "text-expense";
 }
 
 function renderSortIcon(
@@ -298,9 +309,9 @@ function getInstallmentDeleteDescriptionKey(scope: InstallmentDeleteScope) {
 function getBalanceChipColors(balance: number) {
   if (balance >= 0) {
     return {
-      iconBg: "bg-emerald-500/10",
-      iconColor: "text-emerald-600 dark:text-emerald-400",
-      valueColor: "text-emerald-600 dark:text-emerald-400",
+      iconBg: "bg-income/10",
+      iconColor: "text-income",
+      valueColor: "text-income",
     };
   }
   return {
@@ -342,9 +353,9 @@ function buildSummaryChips(
       icon: TrendingUp,
       label: t("dashboard.summary.totalIncome"),
       value: formatCurrency(monthlySummary.income),
-      iconBg: "bg-emerald-500/10",
-      iconColor: "text-emerald-600 dark:text-emerald-400",
-      valueColor: "text-emerald-600 dark:text-emerald-400",
+      iconBg: "bg-income/10",
+      iconColor: "text-income",
+      valueColor: "text-income",
     },
     {
       icon: TrendingDown,
@@ -530,6 +541,7 @@ function NextInvoiceRow({
     <button
       type="button"
       className="flex w-full items-center gap-3 px-4 py-3 text-left opacity-50 transition-colors hover:bg-accent/30 hover:opacity-80 lg:gap-4 lg:px-5"
+      disabled={transaction.entryKind === "income_refund"}
       onClick={() => onOpen(transaction)}
     >
       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-xl lg:size-11 lg:text-2xl">
@@ -781,6 +793,7 @@ type TransactionRowProps = {
     scope: DeleteSubscriptionOccurrencesInput["scope"],
   ) => void;
   readonly onDeleteTransaction: (transaction: Transaction) => void;
+  readonly onRecordReimbursement: (transaction: Transaction) => void;
 };
 
 type PlannedBadgeProps = {
@@ -874,6 +887,7 @@ type TransactionRowTitleProps = {
   readonly shouldPresentAsPlanned: boolean;
   readonly transactionTitle: string;
   readonly t: Translate;
+  readonly formatCurrency: FormatCurrency;
 };
 
 function TransactionRowTitle({
@@ -882,7 +896,9 @@ function TransactionRowTitle({
   shouldPresentAsPlanned,
   transactionTitle,
   t,
+  formatCurrency,
 }: TransactionRowTitleProps) {
+  const reimbursementSummary = transaction.reimbursementSummary;
   return (
     <div
       className={cn("min-w-0 flex-1", shouldPresentAsPlanned && "opacity-65")}
@@ -903,15 +919,10 @@ function TransactionRowTitle({
             className="shrink-0 border-border bg-muted px-2 py-0 text-[10px] font-medium text-muted-foreground not-lg:hidden"
           />
         )}
-        {transaction.entryKind === "reimbursement" ? (
-          <Badge variant="secondary" className="shrink-0 text-[10px]">
-            {t("reimbursements.label")}
-          </Badge>
-        ) : null}
-        <TransactionTypeIndicator type={transaction.type} />
       </div>
       <div className="mt-1 flex flex-col items-start align-middle gap-2 truncate w-full">
-        {transaction.entryKind !== "reimbursement" ? (
+        {transaction.entryKind !== "reimbursement" &&
+        transaction.entryKind !== "income_refund" ? (
           <Badge variant="secondary" className="text-xs ">
             {t(transaction.categoryKey)}
           </Badge>
@@ -923,6 +934,38 @@ function TransactionRowTitle({
             className="lg:hidden shrink-0 border-border bg-muted px-2 py-0 text-[10px] font-medium text-muted-foreground"
           />
         )}
+        {reimbursementSummary && transaction.type === "expense" ? (
+          <div className="flex max-w-full flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              {t("sharedExpenses.advanced")}{" "}
+              {formatCurrency(reimbursementSummary.grossAmount)}
+            </span>
+            <span>
+              {t("sharedExpenses.reimbursed")}{" "}
+              {formatCurrency(reimbursementSummary.reimbursedAmount)}
+            </span>
+            <span>
+              {t("sharedExpenses.pendingAmount")}{" "}
+              {formatCurrency(reimbursementSummary.pendingAmount)}
+            </span>
+            <span className="font-medium text-foreground">
+              {t("sharedExpenses.netExpense")}{" "}
+              {formatCurrency(reimbursementSummary.netAmount)}
+            </span>
+            {transaction.sharedExpenseMembers?.map((member) => (
+              <span key={member.id}>
+                {member.name}: {t(`sharedExpenses.${member.status}`)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {transaction.entryKind === "reimbursement" &&
+        transaction.originalExpenseSummary ? (
+          <span className="text-xs text-muted-foreground">
+            {t("sharedExpenses.originalExpense")}:{" "}
+            {transaction.originalExpenseSummary.description}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -955,16 +998,9 @@ function TransactionRowMainButton({
         shouldPresentAsPlanned={rowState.shouldPresentAsPlanned}
         transactionTitle={rowState.transactionTitle}
         t={t}
+        formatCurrency={formatCurrency}
       />
-      <p
-        className={cn(
-          "tabular-nums font-semibold w-fit",
-          getTransactionAmountColorClass(transaction),
-        )}
-      >
-        {transaction.type === "income" ? "+" : ""}
-        {formatCurrency(Math.abs(transaction.amount))}
-      </p>
+      <TransactionDisplayAmount transaction={transaction} />
     </button>
   );
 }
@@ -986,6 +1022,7 @@ type TransactionRowMenuProps = {
     scope: DeleteSubscriptionOccurrencesInput["scope"],
   ) => void;
   readonly onDeleteTransaction: (transaction: Transaction) => void;
+  readonly onRecordReimbursement: (transaction: Transaction) => void;
 };
 
 function TransactionRowMenu({
@@ -996,7 +1033,14 @@ function TransactionRowMenu({
   onDeleteInstallments,
   onDeleteSubscriptionOccurrences,
   onDeleteTransaction,
+  onRecordReimbursement,
 }: TransactionRowMenuProps) {
+  const canRecordReimbursement =
+    transaction.type === "expense" &&
+    transaction.entryKind !== "repayment" &&
+    transaction.entryKind !== "income_refund" &&
+    transaction.entryKind !== "transfer" &&
+    !transaction.isCreditCardInvoice;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -1004,22 +1048,35 @@ function TransactionRowMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-9 shrink-0 text-muted-foreground"
+          className="size-9 shrink-0 text-muted-foreground max-lg:size-12 max-lg:touch-manipulation"
           aria-label={`${t("common.moreActions")}: ${t(transaction.descriptionKey)}`}
         >
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen(transaction);
-          }}
-        >
-          <Pencil className="size-4" />
-          {t("common.edit")}
-        </DropdownMenuItem>
+        {transaction.entryKind !== "income_refund" ? (
+          <DropdownMenuItem
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(transaction);
+            }}
+          >
+            <Pencil className="size-4" />
+            {t("common.edit")}
+          </DropdownMenuItem>
+        ) : null}
+        {canRecordReimbursement ? (
+          <DropdownMenuItem
+            onClick={(event) => {
+              event.stopPropagation();
+              onRecordReimbursement(transaction);
+            }}
+          >
+            <HandCoins className="size-4" />
+            {t("reimbursements.forExpense")}
+          </DropdownMenuItem>
+        ) : null}
         <TransactionRowDeleteMenuItems
           transaction={transaction}
           isInstallment={rowState.isInstallment}
@@ -1063,6 +1120,7 @@ function TransactionRow({
   onDeleteInstallments,
   onDeleteSubscriptionOccurrences,
   onDeleteTransaction,
+  onRecordReimbursement,
 }: TransactionRowProps) {
   const rowState = getTransactionRowState({
     transaction,
@@ -1095,6 +1153,7 @@ function TransactionRow({
           onDeleteInstallments={onDeleteInstallments}
           onDeleteSubscriptionOccurrences={onDeleteSubscriptionOccurrences}
           onDeleteTransaction={onDeleteTransaction}
+          onRecordReimbursement={onRecordReimbursement}
         />
       )}
     </div>
@@ -1227,7 +1286,7 @@ function InvoicePurchaseRowActions(props: InvoicePurchaseRowActionsProps) {
           type="button"
           variant="ghost"
           size="icon"
-          className="size-9 shrink-0 text-muted-foreground"
+          className="size-9 shrink-0 text-muted-foreground max-lg:size-12 max-lg:touch-manipulation"
           aria-label={`${props.t("common.moreActions")}: ${props.t(props.purchase.descriptionKey)}`}
         >
           <MoreHorizontal className="size-4" />
@@ -1915,6 +1974,8 @@ type TransactionDetailsDialogProps = {
   readonly onOpenInstallmentFromInvoice: (
     installmentTransaction: Transaction,
   ) => void;
+  readonly onOpenOriginalExpense: (transactionId: string) => void;
+  readonly onReceiveSharedExpense: (transaction: Transaction) => void;
   readonly resolveCategoryForType: (
     type: TransactionType,
     currentCategory: string,
@@ -1957,6 +2018,8 @@ type TransactionDetailsDialogMainContentProps = Pick<
   | "formatDate"
   | "onAdvanceInstallments"
   | "onOpenInstallmentFromInvoice"
+  | "onOpenOriginalExpense"
+  | "onReceiveSharedExpense"
   | "onDeleteInstallments"
   | "onDeleteSubscriptionOccurrences"
   | "onDeleteTransaction"
@@ -1972,6 +2035,8 @@ function TransactionDetailsDialogMainContent({
   paymentMethodOptions,
   t,
   resolveCategoryForType,
+  onOpenOriginalExpense,
+  onReceiveSharedExpense,
   ...invoiceProps
 }: TransactionDetailsDialogMainContentProps) {
   return (
@@ -1997,6 +2062,32 @@ function TransactionDetailsDialogMainContent({
           resolveCategoryForType={resolveCategoryForType}
         />
       )}
+      {selectedTransaction?.entryKind === "reimbursement" &&
+      selectedTransaction.originalExpenseSummary ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            onOpenOriginalExpense(
+              selectedTransaction.originalExpenseSummary!.id,
+            )
+          }
+        >
+          {t("sharedExpenses.viewOriginalExpense")}
+        </Button>
+      ) : null}
+      {selectedTransaction?.sharedExpenseMembers?.some(
+        (member) => member.status === "pending",
+      ) ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onReceiveSharedExpense(selectedTransaction)}
+        >
+          <HandCoins className="mr-2 size-4" />
+          {t("sharedExpenses.markReceived")}
+        </Button>
+      ) : null}
     </>
   );
 }
@@ -2010,12 +2101,18 @@ function TransactionDetailsDialog(props: TransactionDetailsDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-2xl">
-        <TransactionDetailsDialogHeader
-          selectedTransaction={selectedTransaction}
-          t={t}
-        />
-        <TransactionDetailsDialogMainContent {...props} />
+      <DialogContent
+        className="sm:max-w-2xl"
+        formHeader={
+          <TransactionDetailsDialogHeader
+            selectedTransaction={selectedTransaction}
+            t={t}
+          />
+        }
+      >
+        <DialogFormBody>
+          <TransactionDetailsDialogMainContent {...props} />
+        </DialogFormBody>
         <TransactionDetailsFooter {...props} />
       </DialogContent>
     </Dialog>
@@ -2335,6 +2432,7 @@ type TransactionDateGroupProps = Pick<
   | "onDeleteInstallments"
   | "onDeleteSubscriptionOccurrences"
   | "onDeleteTransaction"
+  | "onRecordReimbursement"
 > & {
   readonly date: string;
   readonly groupTxs: Transaction[];
@@ -2368,7 +2466,8 @@ function TransactionDateGroupHeader({
         {getDateGroupLabel(date)}
       </span>
       <div className="h-px flex-1 bg-border" />
-      <span
+      <output
+        data-testid="ledger-day-net"
         className={cn(
           "whitespace-nowrap tabular-nums text-xs font-bold",
           dayNet >= 0 ? "text-income" : "text-expense",
@@ -2376,7 +2475,7 @@ function TransactionDateGroupHeader({
       >
         {dayNet >= 0 ? "+" : "−"}
         {formatCurrency(Math.abs(dayNet))}
-      </span>
+      </output>
     </div>
   );
 }
@@ -2395,6 +2494,7 @@ function TransactionDateGroup({
   onDeleteInstallments,
   onDeleteSubscriptionOccurrences,
   onDeleteTransaction,
+  onRecordReimbursement,
 }: TransactionDateGroupProps) {
   const dayNet = getDayNet(groupTxs);
 
@@ -2423,6 +2523,7 @@ function TransactionDateGroup({
             onDeleteInstallments={onDeleteInstallments}
             onDeleteSubscriptionOccurrences={onDeleteSubscriptionOccurrences}
             onDeleteTransaction={onDeleteTransaction}
+            onRecordReimbursement={onRecordReimbursement}
           />
         ))}
       </div>
@@ -2959,6 +3060,7 @@ type TransactionsTimelineListProps = Pick<
   | "onDeleteInstallments"
   | "onDeleteSubscriptionOccurrences"
   | "onDeleteTransaction"
+  | "onRecordReimbursement"
 > & {
   readonly dateGroups: [string, Transaction[]][];
   readonly getDateGroupLabel: (date: string) => string;
@@ -3605,7 +3707,13 @@ function useTransactionsScreenBaseState({
     const income = monthlySummaryTotals.totalIncome;
     const expenses = monthlySummaryTotals.totalExpenses;
     const savings = monthlySummaryTotals.totalSavings;
-    return { income, expenses, savings, balance: income - expenses - savings };
+    return {
+      income,
+      expenses,
+      savings,
+      balance:
+        income - (monthlySummaryTotals.incomeRefunds ?? 0) - expenses - savings,
+    };
   }, [monthlySummaryTotals]);
 
   const options = useTransactionOptionsData({ categories, paymentMethods, t });
@@ -3759,7 +3867,9 @@ type TransactionsScreenMainSectionProps = Pick<
     | "handleDeleteInstallments"
     | "handleDeleteSubscriptionOccurrences"
     | "handleDeleteTransaction"
-  >;
+  > & {
+    onRecordReimbursement: (transaction: Transaction) => void;
+  };
 
 function TransactionsScreenPageHeader({
   t,
@@ -3771,7 +3881,7 @@ function TransactionsScreenPageHeader({
       description={t("screen.transactions.description")}
       actions={
         <Button
-          className="hidden gap-2 text-background lg:inline-flex"
+          className="hidden gap-2 lg:inline-flex"
           onClick={() => setIsNewTransactionOpen(true)}
         >
           <Plus className="size-4" />
@@ -3801,6 +3911,7 @@ type TransactionsScreenListSectionProps = Pick<
   | "handleDeleteInstallments"
   | "handleDeleteSubscriptionOccurrences"
   | "handleDeleteTransaction"
+  | "onRecordReimbursement"
 >;
 
 function TransactionsScreenListSection({
@@ -3821,6 +3932,7 @@ function TransactionsScreenListSection({
   handleDeleteInstallments,
   handleDeleteSubscriptionOccurrences,
   handleDeleteTransaction,
+  onRecordReimbursement,
 }: TransactionsScreenListSectionProps) {
   return (
     <>
@@ -3834,6 +3946,12 @@ function TransactionsScreenListSection({
         />
       )}
 
+      {dateGroups.length === 0 && !isNextInvoiceVisible && (
+        <div className="mb-3 grid justify-items-center gap-3 rounded-2xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+          <CompanionCat size={85} />
+          <p>{t("ux.ledgerEmpty")}</p>
+        </div>
+      )}
       <TransactionsTimelineList
         dateGroups={dateGroups}
         getDateGroupLabel={getDateGroupLabel}
@@ -3849,6 +3967,7 @@ function TransactionsScreenListSection({
         onDeleteInstallments={handleDeleteInstallments}
         onDeleteSubscriptionOccurrences={handleDeleteSubscriptionOccurrences}
         onDeleteTransaction={handleDeleteTransaction}
+        onRecordReimbursement={onRecordReimbursement}
       />
     </>
   );
@@ -3904,6 +4023,10 @@ type TransactionsScreenDialogsSectionProps = Pick<
   | "createPaymentMethodAction"
   | "fixedCommitments"
   | "transactions"
+  | "createAccountTransferAction"
+  | "createReimbursementAction"
+  | "createSharedExpenseAction"
+  | "receiveSharedExpenseMemberAction"
 > &
   Pick<
     TransactionsScreenState,
@@ -3919,6 +4042,7 @@ type TransactionsScreenDialogsSectionProps = Pick<
     | "formatCurrency"
     | "formatDate"
     | "closeTransactionDialog"
+    | "openTransactionDialog"
     | "handleUpdateTransaction"
     | "handleDeleteInstallments"
     | "handleDeleteSubscriptionOccurrences"
@@ -3937,7 +4061,17 @@ type TransactionsScreenDialogsSectionProps = Pick<
     | "isNewTransactionOpen"
     | "setIsNewTransactionOpen"
     | "handleNewTransactionSubmit"
-  >;
+  > & {
+    isReimbursementOpen: boolean;
+    isSharedExpenseOpen: boolean;
+    isTransferOpen: boolean;
+    reimbursementOriginalId: string | null;
+    setIsReimbursementOpen: (open: boolean) => void;
+    setIsSharedExpenseOpen: (open: boolean) => void;
+    setIsTransferOpen: (open: boolean) => void;
+    receivingSharedExpense: Transaction | null;
+    setReceivingSharedExpense: (transaction: Transaction | null) => void;
+  };
 
 function TransactionsScreenDetailsDialog(
   props: Pick<
@@ -3955,6 +4089,8 @@ function TransactionsScreenDetailsDialog(
     | "formatCurrency"
     | "formatDate"
     | "closeTransactionDialog"
+    | "openTransactionDialog"
+    | "setReceivingSharedExpense"
     | "handleUpdateTransaction"
     | "handleDeleteInstallments"
     | "handleDeleteSubscriptionOccurrences"
@@ -3977,6 +4113,16 @@ function TransactionsScreenDetailsDialog(
       onAdvanceInstallments={props.handleAdvanceInstallmentsById}
       onOpenInstallmentFromInvoice={props.openInstallmentFromInvoice}
       resolveCategoryForType={props.resolveCategoryForType}
+      onOpenOriginalExpense={(transactionId) => {
+        const original = props.transactions.find(
+          (transaction) => transaction.id === transactionId,
+        );
+        if (original) props.openTransactionDialog(original);
+      }}
+      onReceiveSharedExpense={(transaction) => {
+        props.closeTransactionDialog();
+        props.setReceivingSharedExpense(transaction);
+      }}
     />
   );
 }
@@ -4012,7 +4158,51 @@ function TransactionsScreenDialogsSection(
         createCategoryAction={props.createCategoryAction}
         createPaymentMethodAction={props.createPaymentMethodAction}
         onSubmit={props.handleNewTransactionSubmit}
+        onSelectReimbursement={() => props.setIsReimbursementOpen(true)}
+        onSelectSharedExpense={() => props.setIsSharedExpenseOpen(true)}
+        onSelectTransfer={() => props.setIsTransferOpen(true)}
       />
+      {props.createAccountTransferAction ? (
+        <AccountTransferDialog
+          createAction={props.createAccountTransferAction}
+          onOpenChange={props.setIsTransferOpen}
+          open={props.isTransferOpen}
+          paymentMethods={props.paymentMethods}
+        />
+      ) : null}
+      {props.createReimbursementAction ? (
+        <ReimbursementDialog
+          createAction={props.createReimbursementAction}
+          initialOriginalTransactionId={props.reimbursementOriginalId}
+          onOpenChange={props.setIsReimbursementOpen}
+          open={props.isReimbursementOpen}
+          paymentMethods={props.paymentMethods}
+          showTrigger={false}
+          transactions={props.transactions}
+        />
+      ) : null}
+      {props.createSharedExpenseAction ? (
+        <SharedExpenseDialog
+          categories={props.categories}
+          createAction={props.createSharedExpenseAction}
+          onOpenChange={props.setIsSharedExpenseOpen}
+          open={props.isSharedExpenseOpen}
+          paymentMethods={props.paymentMethods}
+          transactions={props.transactions}
+        />
+      ) : null}
+      {props.receiveSharedExpenseMemberAction &&
+      props.receivingSharedExpense ? (
+        <ReceiveSharedExpenseDialog
+          members={props.receivingSharedExpense.sharedExpenseMembers ?? []}
+          onOpenChange={(open) => {
+            if (!open) props.setReceivingSharedExpense(null);
+          }}
+          open
+          paymentMethods={props.paymentMethods}
+          receiveAction={props.receiveSharedExpenseMemberAction}
+        />
+      ) : null}
     </>
   );
 }
@@ -4020,15 +4210,6 @@ function TransactionsScreenDialogsSection(
 function LinkedLedgerPanels({ props }: { props: TransactionsScreenProps }) {
   return (
     <>
-      {props.createReimbursementAction ? (
-        <div className="mb-4 flex justify-end">
-          <ReimbursementDialog
-            createAction={props.createReimbursementAction}
-            paymentMethods={props.paymentMethods}
-            transactions={props.transactions}
-          />
-        </div>
-      ) : null}
       {props.createAccountTransferAction &&
       props.deleteAccountTransferAction &&
       props.restoreAccountTransferAction &&
@@ -4048,11 +4229,26 @@ function LinkedLedgerPanels({ props }: { props: TransactionsScreenProps }) {
 
 export function TransactionsScreen(props: TransactionsScreenProps) {
   const state = useTransactionsScreenState(props);
+  const [isReimbursementOpen, setIsReimbursementOpen] = useState(false);
+  const [isSharedExpenseOpen, setIsSharedExpenseOpen] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [receivingSharedExpense, setReceivingSharedExpense] =
+    useState<Transaction | null>(null);
+  const [reimbursementOriginalId, setReimbursementOriginalId] = useState<
+    string | null
+  >(null);
   const { setQuickActionHidden } = useMobileNavVisibility();
 
   useEffect(() => {
     setQuickActionHidden(
-      Boolean(state.isNewTransactionOpen || state.selectedTransaction),
+      Boolean(
+        state.isNewTransactionOpen ||
+        state.selectedTransaction ||
+        isReimbursementOpen ||
+        isSharedExpenseOpen ||
+        isTransferOpen ||
+        receivingSharedExpense,
+      ),
     );
 
     return () => setQuickActionHidden(false);
@@ -4060,12 +4256,20 @@ export function TransactionsScreen(props: TransactionsScreenProps) {
     setQuickActionHidden,
     state.isNewTransactionOpen,
     state.selectedTransaction,
+    isReimbursementOpen,
+    isSharedExpenseOpen,
+    isTransferOpen,
+    receivingSharedExpense,
   ]);
 
   return (
     <>
       <TransactionsScreenMainSection
         showPrevious={props.showPrevious}
+        onRecordReimbursement={(transaction) => {
+          setReimbursementOriginalId(transaction.id);
+          setIsReimbursementOpen(true);
+        }}
         {...state}
       />
       <LinkedLedgerPanels props={props} />
@@ -4075,6 +4279,21 @@ export function TransactionsScreen(props: TransactionsScreenProps) {
         paymentMethods={props.paymentMethods}
         createCategoryAction={props.createCategoryAction}
         createPaymentMethodAction={props.createPaymentMethodAction}
+        createAccountTransferAction={props.createAccountTransferAction}
+        createReimbursementAction={props.createReimbursementAction}
+        createSharedExpenseAction={props.createSharedExpenseAction}
+        receiveSharedExpenseMemberAction={
+          props.receiveSharedExpenseMemberAction
+        }
+        isReimbursementOpen={isReimbursementOpen}
+        isSharedExpenseOpen={isSharedExpenseOpen}
+        isTransferOpen={isTransferOpen}
+        reimbursementOriginalId={reimbursementOriginalId}
+        setIsReimbursementOpen={setIsReimbursementOpen}
+        setIsSharedExpenseOpen={setIsSharedExpenseOpen}
+        setIsTransferOpen={setIsTransferOpen}
+        receivingSharedExpense={receivingSharedExpense}
+        setReceivingSharedExpense={setReceivingSharedExpense}
         transactions={props.transactions}
         {...state}
       />

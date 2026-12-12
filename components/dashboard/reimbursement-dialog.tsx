@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { HandCoins } from "lucide-react";
+import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogFormBody,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -35,22 +37,46 @@ type ReimbursementDialogProps = {
   ) => Promise<{ transactionId: string }>;
   readonly paymentMethods: TransactionFormPaymentMethod[];
   readonly transactions: Transaction[];
+  readonly listTransactions?: (localToday: string) => Promise<Transaction[]>;
+  readonly initialOriginalTransactionId?: string | null;
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly open?: boolean;
+  readonly showTrigger?: boolean;
 };
 
-function useReimbursementFields() {
-  const [open, setOpen] = useState(false);
-  const [originalTransactionId, setOriginalTransactionId] = useState("");
+function useReimbursementFields(props: ReimbursementDialogProps) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const [originalTransactionId, setOriginalTransactionId] = useState(
+    props.initialOriginalTransactionId ?? "",
+  );
   const [paymentMethod, setPaymentMethod] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState("");
+  const [localToday, setLocalToday] = useState("");
   const [payer, setPayer] = useState("");
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const open = props.open ?? localOpen;
+  const setOpen = (nextOpen: boolean) => {
+    setLocalOpen(nextOpen);
+    props.onOpenChange?.(nextOpen);
+  };
+  useEffect(() => {
+    if (open && props.initialOriginalTransactionId) {
+      setOriginalTransactionId(props.initialOriginalTransactionId);
+    }
+  }, [open, props.initialOriginalTransactionId]);
+  useEffect(() => {
+    const today = open ? format(new Date(), "yyyy-MM-dd") : "";
+    setLocalToday(today);
+    setDate(today);
+  }, [open]);
   return {
     amount,
     date,
     error,
+    localToday,
     notes,
     open,
     originalTransactionId,
@@ -168,10 +194,46 @@ function useReimbursementSubmission({
   return { pending, submit };
 }
 
+function useReimbursementHistory(
+  listTransactions: ReimbursementDialogProps["listTransactions"],
+  localToday: string,
+) {
+  const [history, setHistory] = useState<{
+    date: string;
+    transactions: Transaction[] | null;
+  }>();
+  useEffect(() => {
+    if (!listTransactions || !localToday) {
+      setHistory(undefined);
+      return;
+    }
+    let current = true;
+    void listTransactions(localToday).then(
+      (transactions) => {
+        if (current) setHistory({ date: localToday, transactions });
+      },
+      () => {
+        if (current) setHistory({ date: localToday, transactions: null });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [listTransactions, localToday]);
+  return history?.date === localToday ? history : undefined;
+}
+
 function useReimbursementController(props: ReimbursementDialogProps) {
-  const fields = useReimbursementFields();
+  const fields = useReimbursementFields(props);
+  const history = useReimbursementHistory(
+    props.listTransactions,
+    fields.localToday,
+  );
+  const transactions = props.listTransactions
+    ? (history?.transactions ?? [])
+    : props.transactions;
   const selection = getReimbursementSelection(
-    props.transactions,
+    transactions,
     fields.originalTransactionId,
   );
   const submission = useReimbursementSubmission({
@@ -179,7 +241,14 @@ function useReimbursementController(props: ReimbursementDialogProps) {
     fields,
     remainingAmount: selection.remainingAmount,
   });
-  return { ...fields, ...selection, ...submission };
+  return {
+    ...fields,
+    ...selection,
+    ...submission,
+    transactions,
+    loadingHistory: Boolean(props.listTransactions && !history),
+    historyError: history?.transactions === null,
+  };
 }
 
 type Controller = ReturnType<typeof useReimbursementController>;
@@ -208,6 +277,7 @@ function isExpenseOption(
   const eligible =
     transaction.type === "expense" &&
     transaction.entryKind !== "repayment" &&
+    transaction.entryKind !== "income_refund" &&
     transaction.entryKind !== "transfer" &&
     !transaction.isCreditCardInvoice;
   return eligible && (!query || matchesExpenseSearch(transaction, query, t));
@@ -235,10 +305,12 @@ function ExpenseSelect({
   const query = controller.search.trim().toLocaleLowerCase();
   const expenses = useMemo(
     () =>
-      transactions.filter((transaction) =>
-        isExpenseOption(transaction, query, t),
+      transactions.filter(
+        (transaction) =>
+          transaction.date <= controller.localToday &&
+          isExpenseOption(transaction, query, t),
       ),
-    [query, t, transactions],
+    [controller.localToday, query, t, transactions],
   );
   return (
     <>
@@ -255,6 +327,7 @@ function ExpenseSelect({
       </Label>
       <Select
         value={controller.originalTransactionId}
+        disabled={controller.loadingHistory || controller.historyError}
         onValueChange={(value) => {
           controller.setError(null);
           controller.setOriginalTransactionId(value);
@@ -263,7 +336,7 @@ function ExpenseSelect({
         <SelectTrigger id="reimbursement-original-expense">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="max-lg:[&_[role=option]]:min-h-11">
           {expenses.map((transaction) => (
             <ExpenseOption key={transaction.id} transaction={transaction} />
           ))}
@@ -336,7 +409,7 @@ function ReceivingAccountSelect({
         <SelectTrigger id="reimbursement-receiving-account">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="max-lg:[&_[role=option]]:min-h-11">
           {accounts.map((account) => (
             <SelectItem key={account.id} value={account.id}>
               {t(account.label)}
@@ -466,27 +539,43 @@ export function ReimbursementDialog(props: ReimbursementDialogProps) {
   const controller = useReimbursementController(props);
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => controller.setOpen(true)}
-      >
-        <HandCoins className="mr-2 size-4" />
-        {t("reimbursements.add")}
-      </Button>
+      {props.showTrigger !== false ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => controller.setOpen(true)}
+        >
+          <HandCoins className="mr-2 size-4" />
+          {t("reimbursements.add")}
+        </Button>
+      ) : null}
       <Dialog open={controller.open} onOpenChange={controller.setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t("reimbursements.add")}</DialogTitle>
-            <DialogDescription>
-              {t("reimbursements.description")}
-            </DialogDescription>
-          </DialogHeader>
-          <ReimbursementForm
-            controller={controller}
-            paymentMethods={props.paymentMethods}
-            transactions={props.transactions}
-          />
+        <DialogContent
+          className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+          formHeader={
+            <DialogHeader>
+              <DialogTitle>{t("reimbursements.add")}</DialogTitle>
+              <DialogDescription>
+                {t("reimbursements.description")}
+              </DialogDescription>
+            </DialogHeader>
+          }
+        >
+          <DialogFormBody>
+            {controller.loadingHistory && (
+              <p role="status">{t("reimbursements.loadingExpenses")}</p>
+            )}
+            {controller.historyError && (
+              <p role="alert" className="text-destructive">
+                {t("reimbursements.loadExpensesError")}
+              </p>
+            )}
+            <ReimbursementForm
+              controller={controller}
+              paymentMethods={props.paymentMethods}
+              transactions={controller.transactions}
+            />
+          </DialogFormBody>
           <DialogFooter>
             <Button
               type="button"
@@ -497,7 +586,12 @@ export function ReimbursementDialog(props: ReimbursementDialogProps) {
             </Button>
             <Button
               type="button"
-              disabled={controller.pending}
+              disabled={
+                !controller.localToday ||
+                controller.pending ||
+                controller.loadingHistory ||
+                controller.historyError
+              }
               onClick={controller.submit}
             >
               {t("common.save")}

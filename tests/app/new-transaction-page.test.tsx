@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   }),
   getUserContext: vi.fn().mockResolvedValue({ userId: "user-a" }),
   listTransactions: vi.fn().mockResolvedValue([]),
+  unifiedEntryPage: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
@@ -24,17 +25,17 @@ vi.mock("@/lib/finance/catwallet", () => ({
 vi.mock("@/components/dashboard/app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock("@/components/dashboard/transaction-form", () => ({
-  TransactionForm: () => <div>Transaction form</div>,
-}));
-vi.mock("@/components/dashboard/reimbursement-dialog", () => ({
-  ReimbursementDialog: () => <button>Reimbursement form</button>,
+vi.mock("@/components/dashboard/unified-entry-page", () => ({
+  UnifiedEntryPage: (props: unknown) => {
+    mocks.unifiedEntryPage(props);
+    return <div>Unified entry</div>;
+  },
 }));
 
 import NewTransactionPage from "@/app/transactions/new/page";
 
 describe("NewTransactionPage", () => {
-  it("offers the first-class reimbursement entry with searchable expenses", async () => {
+  it("renders the unified entry with searchable expenses", async () => {
     mocks.createClient.mockResolvedValue({
       auth: {
         getClaims: vi
@@ -45,15 +46,43 @@ describe("NewTransactionPage", () => {
 
     render(await NewTransactionPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByText("Transaction form")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Reimbursement form" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Unified entry")).toBeInTheDocument();
+    expect(mocks.unifiedEntryPage).toHaveBeenCalledWith(
+      expect.objectContaining({ initialMode: undefined, transactions: [] }),
+    );
     expect(mocks.listTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         includePrevious: true,
         userContext: { userId: "user-a" },
       }),
+    );
+  });
+
+  it("accepts known deep links and ignores unknown actions", async () => {
+    mocks.createClient.mockResolvedValue({
+      auth: {
+        getClaims: vi
+          .fn()
+          .mockResolvedValue({ data: { claims: { sub: "user-a" } } }),
+      },
+    });
+
+    render(
+      await NewTransactionPage({
+        searchParams: Promise.resolve({ action: "shared" }),
+      }),
+    );
+    expect(mocks.unifiedEntryPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ initialMode: "shared" }),
+    );
+
+    render(
+      await NewTransactionPage({
+        searchParams: Promise.resolve({ action: "not-a-mode" }),
+      }),
+    );
+    expect(mocks.unifiedEntryPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ initialMode: undefined }),
     );
   });
 });

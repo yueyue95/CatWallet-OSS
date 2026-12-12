@@ -1,7 +1,7 @@
 /* v8 ignore file -- Auth header layout is covered through auth UI render tests. */
 "use client";
 
-import { WalletCards } from "lucide-react";
+import { GuardianCat } from "@/components/guardian-cat";
 
 import { AuthLocaleSelect } from "@/components/auth/auth-locale-select";
 import { useI18n } from "@/lib/i18n";
@@ -10,16 +10,16 @@ export function AuthCardHeader() {
   const { t } = useI18n();
 
   return (
-    <div className="mb-8 flex items-start justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-center gap-3">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-md border border-white/10 bg-zinc-900 shadow-[0_0_28px_rgba(34,197,94,0.35)]">
-          <WalletCards className="size-7 text-green-300" aria-hidden="true" />
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-primary-light">
+          <GuardianCat size={30} variant="navigation" />
         </div>
         <div>
-          <p className="text-2xl font-bold leading-none tracking-normal text-white">
+          <p className="text-2xl font-bold leading-none tracking-normal text-card-foreground">
             CatWallet
           </p>
-          <p className="mt-1 text-xs font-medium uppercase text-green-300">
+          <p className="mt-1 text-xs font-medium text-primary">
             {t("auth.kicker")}
           </p>
         </div>

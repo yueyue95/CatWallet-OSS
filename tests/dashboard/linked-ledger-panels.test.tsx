@@ -3,7 +3,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { AccountTransfersPanel } from "@/components/dashboard/account-transfers-panel";
+import {
+  AccountTransferDialog,
+  AccountTransfersPanel,
+} from "@/components/dashboard/account-transfers-panel";
 import { ReimbursementDialog } from "@/components/dashboard/reimbursement-dialog";
 import type { Transaction } from "@/lib/data";
 import type { AccountTransfer } from "@/lib/finance/transactions";
@@ -22,13 +25,25 @@ vi.mock("@/lib/i18n", () => ({
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children, open }: { children: ReactNode; open: boolean }) =>
     open ? <div>{children}</div> : null,
-  DialogContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
+  DialogContent: ({
+    children,
+    formHeader,
+  }: {
+    children: ReactNode;
+    formHeader?: ReactNode;
+  }) => (
+    <div>
+      {formHeader}
+      {children}
+    </div>
   ),
   DialogDescription: ({ children }: { children: ReactNode }) => (
     <p>{children}</p>
   ),
   DialogFooter: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  DialogFormBody: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
   DialogHeader: ({ children }: { children: ReactNode }) => (
@@ -95,7 +110,41 @@ describe("linked ledger panels", () => {
     const deleteAction = vi.fn().mockResolvedValue(2);
     const restoreAction = vi.fn().mockResolvedValue(3);
     const updateAction = vi.fn().mockResolvedValue(2);
-    render(
+    const { rerender } = render(
+      <>
+        <AccountTransferDialog
+          createAction={createAction}
+          onOpenChange={vi.fn()}
+          open
+          paymentMethods={paymentMethods}
+        />
+        <AccountTransfersPanel
+          createAction={createAction}
+          deleteAction={deleteAction}
+          paymentMethods={paymentMethods}
+          restoreAction={restoreAction}
+          transfers={[
+            transfer(null, "active"),
+            transfer("2026-09-30", "deleted"),
+          ]}
+          updateAction={updateAction}
+        />
+      </>,
+    );
+
+    expect(screen.queryByText("Credit card")).not.toBeInTheDocument();
+    const accounts = screen.getAllByRole("combobox");
+    fireEvent.change(accounts[0], { target: { value: "source" } });
+    fireEvent.change(accounts[1], { target: { value: "destination" } });
+    await user.type(screen.getByLabelText("transaction.amount"), "175");
+    await user.type(
+      screen.getByLabelText("transaction.description"),
+      "Move funds",
+    );
+    await user.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => expect(createAction).toHaveBeenCalledOnce());
+
+    rerender(
       <AccountTransfersPanel
         createAction={createAction}
         deleteAction={deleteAction}
@@ -108,19 +157,6 @@ describe("linked ledger panels", () => {
         updateAction={updateAction}
       />,
     );
-
-    expect(screen.queryByText("Credit card")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "transfers.add" }));
-    const accounts = screen.getAllByRole("combobox");
-    fireEvent.change(accounts[0], { target: { value: "source" } });
-    fireEvent.change(accounts[1], { target: { value: "destination" } });
-    await user.type(screen.getByLabelText("transaction.amount"), "175");
-    await user.type(
-      screen.getByLabelText("transaction.description"),
-      "Move funds",
-    );
-    await user.click(screen.getByRole("button", { name: "common.save" }));
-    await waitFor(() => expect(createAction).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "common.edit" }));
     fireEvent.change(screen.getByLabelText("transaction.notes"), {

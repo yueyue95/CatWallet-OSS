@@ -171,6 +171,7 @@ create_transaction({
 - 储蓄罐与目标：`create_sinking_fund`、`update_sinking_fund`、`archive_sinking_fund`、`record_sinking_fund_entry`；`create_goal`、`update_goal`、`delete_goal`、`record_goal_fund_entry`。
 - 冷静监狱：`create_cooling_item`、`update_cooling_item`、`set_cooling_item_status`、`delete_cooling_item`（仅无购买/放弃动作时删除）。
 - 月度设置：`set_monthly_budget`、`clear_monthly_budget`、`set_fun_money_budget`、`clear_fun_money_budget`。
+- 分类预算：`list_category_budgets` 返回所选月份的预算、Gross、已报销、Net、剩余、使用率和月末预测。先用 `list_categories` 获取分类 ID。`set_category_budget` 接受整数 `amountCents`，`clear_category_budget` 清除单月预算。两种写入均要求 `idempotencyKey` 并返回最新读数。分类 Net 按原消费月份反映关联付款，到账日期和账户仍按实际资金流记录。月报和 Fun Money 继续使用各自口径。
 
 `get_account_balances({ date?: "YYYY-MM-DD" })` 是只读工具：不传日期返回当前现金余额或信用卡当前卡债，传日期返回该日以前的期初、调整和交易组成。它与 Dashboard、账户页面及 `list_payment_accounts` 复用同一账户余额服务。
 

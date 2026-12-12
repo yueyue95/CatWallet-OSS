@@ -2251,7 +2251,7 @@ function PaymentsTabsHeader({
         </TabsList>
       </Tabs>
       <Button
-        className="gap-2 w-auto text-background"
+        className="gap-2 w-auto"
         onClick={() => {
           if (activeTab === "subscriptions") {
             openSubscriptionDialog();
@@ -2348,22 +2348,24 @@ function PaymentsScreenMainSection(
         description={t("screen.payments.description")}
       />
 
-      <PaymentsDueOverviewSection
-        paymentsDueData={{ summary, invoices, bills, dueSubscriptions }}
-        t={t}
-        formatCurrency={formatCurrency}
-        formatDate={formatDate}
-        dueStatus={{
-          getDueStatusLabel,
-          getDueStatusStyle,
-          shouldShowDueBadge,
-          formatInvoicePurchaseCount,
-          formatSelectedMonth,
-          getSubscriptionStatus,
-        }}
-        openInvoiceDialog={openInvoiceDialog}
-        goToSubscription={goToSubscription}
-      />
+      <div id="ledger-due" className="scroll-mt-20">
+        <PaymentsDueOverviewSection
+          paymentsDueData={{ summary, invoices, bills, dueSubscriptions }}
+          t={t}
+          formatCurrency={formatCurrency}
+          formatDate={formatDate}
+          dueStatus={{
+            getDueStatusLabel,
+            getDueStatusStyle,
+            shouldShowDueBadge,
+            formatInvoicePurchaseCount,
+            formatSelectedMonth,
+            getSubscriptionStatus,
+          }}
+          openInvoiceDialog={openInvoiceDialog}
+          goToSubscription={goToSubscription}
+        />
+      </div>
 
       <PaymentsTabsHeader {...props} />
       <PaymentsActiveTabContent {...props} />

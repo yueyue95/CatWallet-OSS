@@ -2,14 +2,14 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test as base } from "@playwright/test";
 
 import { buildSignUpUserMetadata } from "../../lib/auth/email-password";
-import { initializeLocale } from "./locale";
+import { initializeLocale, type SupportedLocale } from "./locale";
 import { createTestUser } from "./test-user";
 
 function createLocalAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secretKey = process.env.SUPABASE_SECRET_KEY;
 
-  if (!url || !serviceRoleKey) {
+  if (!url || !secretKey) {
     throw new Error("Local Supabase E2E credentials are required.");
   }
 
@@ -18,7 +18,7 @@ function createLocalAdminClient() {
     throw new Error("E2E tests refuse non-loopback Supabase targets.");
   }
 
-  return createClient(url, serviceRoleKey, {
+  return createClient(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 }
@@ -39,9 +39,13 @@ export async function deleteTestUserByEmail(email: string): Promise<void> {
   if (deleteError) throw deleteError;
 }
 
-export const test = base.extend<{ authenticatedSession: void }>({
+export const test = base.extend<{
+  authenticatedSession: void;
+  appLocale: SupportedLocale;
+}>({
+  appLocale: ["en", { option: true }],
   authenticatedSession: [
-    async ({ page }, runTest) => {
+    async ({ page, appLocale }, runTest) => {
       const admin = createLocalAdminClient();
       const user = createTestUser();
       const { data, error } = await admin.auth.admin.createUser({
@@ -56,12 +60,27 @@ export const test = base.extend<{ authenticatedSession: void }>({
       }
 
       try {
-        await initializeLocale(page, "en");
+        await initializeLocale(page, appLocale);
         await page.goto("/");
-        await page.getByLabel("Email", { exact: true }).fill(user.email);
+        const email = page.getByLabel(
+          appLocale === "zh-CN" ? "邮箱" : "Email",
+          {
+            exact: true,
+          },
+        );
+        await email.pressSequentially(user.email);
+        await expect(email).toHaveValue(user.email);
         await page.locator("#auth-password").fill(user.password);
-        await page.getByRole("button", { name: "Sign in with email" }).click();
-        await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+        await page
+          .getByRole("button", {
+            name: appLocale === "zh-CN" ? "使用邮箱登录" : "Sign in with email",
+          })
+          .click();
+        await expect(page).toHaveURL(
+          (url) =>
+            url.pathname === "/dashboard" && url.searchParams.has("month"),
+          { timeout: 15_000 },
+        );
 
         await runTest();
       } finally {

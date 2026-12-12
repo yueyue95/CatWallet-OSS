@@ -10,6 +10,7 @@ const {
   createInvoiceAdvancePayment,
   createPaymentMethod,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   createSubscription,
   createTransaction,
   deleteCategory,
@@ -44,6 +45,11 @@ const {
   createReimbursementWithResult: vi.fn().mockResolvedValue({
     replayed: false,
     transactionId: "11111111-1111-4111-8111-111111111111",
+  }),
+  createSharedExpenseWithResult: vi.fn().mockResolvedValue({
+    replayed: false,
+    sharedExpenseId: "11111111-1111-4111-8111-111111111111",
+    transactionId: "22222222-2222-4222-8222-222222222222",
   }),
   createSubscription: vi.fn().mockResolvedValue(undefined),
   createTransaction: vi
@@ -87,6 +93,7 @@ vi.mock("@/lib/finance/transactions", () => ({
   createInvoiceAdvancePayment,
   createPaymentMethod,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   createSubscription,
   createTransaction,
   deleteCategory,
@@ -130,6 +137,7 @@ import {
   createInvoiceAdvancePaymentAction,
   createPaymentMethodAction,
   createReimbursementAction,
+  createSharedExpenseAction,
   createSubscriptionAction,
   createTransactionAction,
   deleteCategoryAction,
@@ -203,6 +211,31 @@ describe("linked ledger actions", () => {
         paymentMethod: secondUuid,
       }),
     ).resolves.toMatchObject({ transactionId: uuid });
+  });
+
+  it("validates and delegates one atomic shared expense", async () => {
+    await expect(
+      createSharedExpenseAction({
+        amount: 9.5,
+        categoryId: uuid,
+        countsTowardFunMoney: false,
+        date: "2026-09-30",
+        description: "Breakfast",
+        idempotencyKey: uuid,
+        members: [
+          { amount: 1.5, name: "Alice", status: "pending" },
+          {
+            amount: 1.5,
+            name: "Bob",
+            paymentMethodId: secondUuid,
+            receivedDate: "2026-09-30",
+            status: "received",
+          },
+        ],
+        paymentMethodId: secondUuid,
+      }),
+    ).resolves.toMatchObject({ sharedExpenseId: uuid });
+    expect(createSharedExpenseWithResult).toHaveBeenCalledOnce();
   });
 
   it("delegates installment group lifecycle and account balance actions", async () => {

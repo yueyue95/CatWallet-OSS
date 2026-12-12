@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { startPreviewPageAuthTiming } from "@/lib/supabase/preview-timing";
 
 import {
   isAuthSessionMissingError,
@@ -62,8 +63,10 @@ import {
 } from "@/lib/finance/subscriptions";
 import {
   getIncomeAmount,
+  getIncomeRefundAmount,
   getPersonalSpendingAmount,
   getSpendingAmount,
+  isRepaymentTransaction,
 } from "@/lib/finance/transaction-semantics";
 
 export {
@@ -148,6 +151,27 @@ type TransactionRow = {
   counts_toward_fun_money?: boolean | null;
   payment_method_id: string | null;
   payment_methods: PaymentMethodRow | null;
+};
+
+type ReimbursementContextRow = {
+  gross_amount: number | string;
+  members: Array<{
+    amount: number | string;
+    id: string;
+    name: string;
+    notes?: string | null;
+    receivedAt?: string | null;
+    reimbursementTransactionId?: string | null;
+    status: "pending" | "received";
+  }> | null;
+  net_amount: number | string;
+  original_amount: number | string;
+  original_description: string;
+  original_transaction_id: string;
+  pending_amount: number | string;
+  reimbursed_amount: number | string;
+  reimbursement_group_id: string | null;
+  transaction_id: string;
 };
 
 type GoalRow = {
@@ -308,6 +332,38 @@ export type CreateReimbursementInput = {
   notes?: string | null;
   originalTransactionId: string;
   paymentMethod: string;
+};
+
+export type SharedExpenseMemberStatus = "pending" | "received";
+
+export type CreateSharedExpenseMemberInput = {
+  amount: number;
+  name: string;
+  notes?: string | null;
+  paymentMethodId?: string | null;
+  receivedDate?: string | null;
+  status: SharedExpenseMemberStatus;
+};
+
+export type CreateSharedExpenseInput = {
+  amount: number;
+  categoryId: string;
+  countsTowardFunMoney?: boolean;
+  date: string;
+  description: string;
+  idempotencyKey?: string;
+  members: CreateSharedExpenseMemberInput[];
+  notes?: string | null;
+  paymentMethodId: string;
+};
+
+export type ReceiveSharedExpenseMemberInput = {
+  description: string;
+  idempotencyKey?: string;
+  memberId: string;
+  notes?: string | null;
+  paymentMethodId: string;
+  receivedDate: string;
 };
 
 export type AccountTransfer = {
@@ -887,6 +943,7 @@ function toPaymentMethodLabelKey(
 export async function getUserContext(
   supabaseClient?: SupabaseClient | Promise<SupabaseClient>,
 ): Promise<AuthenticatedUserContext> {
+  const finishTiming = await startPreviewPageAuthTiming();
   const supabase = supabaseClient
     ? await (supabaseClient as Promise<SupabaseClient>)
     : await createClient();
@@ -894,6 +951,11 @@ export async function getUserContext(
     { data: claimsData, error: claimsError },
     { data: userData, error: userError },
   ] = await Promise.all([supabase.auth.getClaims(), supabase.auth.getUser()]);
+
+  finishTiming(Boolean(claimsData?.claims && userData.user), [
+    claimsError,
+    userError,
+  ]);
 
   // Sessão ausente é o caso esperado de "deslogado", tratado no
   // redirect abaixo. Qualquer outro erro não pode ser mascarado como
@@ -903,7 +965,7 @@ export async function getUserContext(
     (error) => error && !isAuthSessionMissingError(error),
   );
   if (unexpectedError) {
-    throw unexpectedError;
+    return handlePageAuthFailure(unexpectedError);
   }
 
   const claims = claimsData?.claims as AuthenticatedUserClaims | undefined;
@@ -920,6 +982,12 @@ export async function getUserContext(
     user,
     userId: claims.sub,
   };
+}
+
+async function handlePageAuthFailure(error: Error & { code?: string }) {
+  if (error.code !== "user_not_found") throw error;
+  const { redirect } = await import("next/navigation");
+  return redirect("/auth/session-expired");
 }
 
 async function redirectToHome(): Promise<never> {
@@ -1327,7 +1395,10 @@ function getMonthlyFinanceSummary(transactions: Transaction[]) {
     0,
   );
   const grossSavings = transactions
-    .filter((transaction) => transaction.type === "saving")
+    .filter(
+      (transaction) =>
+        transaction.type === "saving" && !isRepaymentTransaction(transaction),
+    )
     .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0);
   return {
     expenses,
@@ -1633,6 +1704,8 @@ function buildPaymentBills(
       (transaction) =>
         transaction.type === "expense" &&
         transaction.entryKind !== "transfer" &&
+        transaction.entryKind !== "income_refund" &&
+        !transaction.fixedCommitmentId &&
         !transaction.isCreditCardInvoice &&
         !getInvoiceAdvancePaymentInvoiceId(transaction) &&
         !transaction.notes?.startsWith("subscription") &&
@@ -2442,7 +2515,7 @@ export async function createReimbursementWithResult(
   const { paymentMethodId } = resolved;
   await assertUserPaymentMethod(supabase, userId, paymentMethodId);
 
-  const { data, error } = await supabase.rpc("create_reimbursement", {
+  const args = {
     p_amount: resolved.amount,
     p_date: resolved.date,
     p_description: encryptDescription(resolved.description),
@@ -2451,13 +2524,251 @@ export async function createReimbursementWithResult(
     p_original_transaction_id: resolved.originalTransactionId,
     p_payment_method_id: paymentMethodId,
     p_transaction_id: resolved.idempotencyKey,
-  });
+  };
+  const first = await supabase.rpc("create_reimbursement", args);
+  // A concurrent winner may have committed after the RPC's replay lookup.
+  const raced =
+    first.error?.code === "23505" ||
+    first.error?.message === "reimbursement total exceeds original expense";
+  const { data, error } = raced
+    ? await supabase.rpc("create_reimbursement", args)
+    : first;
   if (error) {
     throw new Error(`Unable to save reimbursement: ${error.message}`);
   }
   const result = data?.[0];
   if (!result?.created_transaction_id) {
     throw new Error("Unable to save reimbursement: no transaction returned");
+  }
+  return {
+    replayed: result.replayed,
+    transactionId: result.created_transaction_id,
+  };
+}
+
+function assertTwoDecimalAmount(value: number, label: string) {
+  assertPositiveFiniteAmount(value, label);
+  if (Number(value.toFixed(2)) !== value) {
+    throw new Error(`${label} must have at most two decimal places.`);
+  }
+}
+
+function sharedExpenseRequestFingerprint(input: CreateSharedExpenseInput) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        amount: input.amount,
+        categoryId: input.categoryId,
+        countsTowardFunMoney: input.countsTowardFunMoney === true,
+        date: input.date,
+        description: input.description.trim(),
+        members: input.members.map((member) => ({
+          amount: member.amount,
+          name: member.name.trim(),
+          notes: normalizeOptionalString(member.notes),
+          paymentMethodId: member.paymentMethodId ?? null,
+          receivedDate: member.receivedDate ?? null,
+          status: member.status,
+        })),
+        notes: normalizeOptionalString(input.notes),
+        paymentMethodId: input.paymentMethodId,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+}
+
+function normalizeSharedExpenseMember(
+  member: CreateSharedExpenseMemberInput,
+  createdAt: string | null,
+) {
+  assertTwoDecimalAmount(member.amount, "Member amount");
+  const name = assertNonEmptyString(member.name, "Member name");
+  if (member.status === "pending") {
+    if (member.receivedDate || member.paymentMethodId) {
+      throw new Error("Pending members cannot have receipt details.");
+    }
+    return {
+      amount: member.amount,
+      name,
+      notes: normalizeOptionalString(member.notes),
+      paymentMethodId: null,
+      receivedDate: null,
+      status: member.status,
+    };
+  }
+
+  if (!member.receivedDate || !member.paymentMethodId) {
+    throw new Error("Received members require a date and receiving account.");
+  }
+  const receivedDate = toIsoDate(member.receivedDate);
+  assertValidIsoDate(receivedDate);
+  assertDateNotBeforeUserCreated(receivedDate, createdAt);
+  assertUuid(member.paymentMethodId, "Receiving account");
+  return {
+    amount: member.amount,
+    name,
+    notes: normalizeOptionalString(member.notes),
+    paymentMethodId: member.paymentMethodId,
+    receivedDate,
+    status: member.status,
+  };
+}
+
+export async function createSharedExpenseWithResult(
+  input: CreateSharedExpenseInput,
+  userContext?: AuthenticatedUserContext,
+) {
+  const context = userContext ?? (await getUserContext());
+  assertTwoDecimalAmount(input.amount, "Amount");
+  const date = toIsoDate(input.date);
+  assertValidIsoDate(date);
+  assertDateNotBeforeUserCreated(date, context.createdAt);
+  const description = assertNonEmptyString(input.description, "Description");
+  assertUuid(input.categoryId, "Category");
+  assertUuid(input.paymentMethodId, "Payment method");
+  if (!input.members.length) {
+    throw new Error("Shared expense requires at least one member.");
+  }
+  const members = input.members.map((member) =>
+    normalizeSharedExpenseMember(member, context.createdAt),
+  );
+  const memberTotal = members.reduce(
+    (total, member) => total + member.amount,
+    0,
+  );
+  if (Number(memberTotal.toFixed(2)) > input.amount) {
+    throw new Error("Reimbursement total exceeds original expense.");
+  }
+
+  const accountIds = [
+    input.paymentMethodId,
+    ...members.flatMap((member) =>
+      member.paymentMethodId ? [member.paymentMethodId] : [],
+    ),
+  ];
+  await Promise.all([
+    assertUserCategory(context.supabase, context.userId, input.categoryId),
+    ...[...new Set(accountIds)].map((accountId) =>
+      assertUserPaymentMethod(context.supabase, context.userId, accountId),
+    ),
+  ]);
+
+  const idempotencyKey = input.idempotencyKey ?? crypto.randomUUID();
+  assertUuid(idempotencyKey, "Idempotency key");
+  const requestFingerprint = sharedExpenseRequestFingerprint({
+    ...input,
+    date,
+    description,
+    members,
+  });
+  const { data, error } = await context.supabase.rpc("create_shared_expense", {
+    p_amount: input.amount,
+    p_category_id: input.categoryId,
+    p_counts_toward_fun_money: input.countsTowardFunMoney === true,
+    p_date: date,
+    p_description: encryptDescription(description),
+    p_idempotency_key: idempotencyKey,
+    p_members: members.map((member) => ({
+      amount: member.amount,
+      id: crypto.randomUUID(),
+      name: encryptField(member.name),
+      notes: encryptField(member.notes),
+      paymentMethodId: member.paymentMethodId,
+      receivedDate: member.receivedDate,
+      reimbursementDescription: encryptDescription(
+        `${member.name} reimbursement`,
+      ),
+      reimbursementTransactionId:
+        member.status === "received" ? crypto.randomUUID() : null,
+      status: member.status,
+    })),
+    p_notes: encryptField(normalizeOptionalString(input.notes)),
+    p_original_transaction_id: crypto.randomUUID(),
+    p_payment_method_id: input.paymentMethodId,
+    p_request_fingerprint: requestFingerprint,
+    p_shared_expense_id: idempotencyKey,
+  });
+  if (error) {
+    throw new Error(`Unable to save shared expense: ${error.message}`);
+  }
+  const result = data?.[0];
+  if (!result?.created_shared_expense_id || !result.created_transaction_id) {
+    throw new Error("Unable to save shared expense: no aggregate returned");
+  }
+  return {
+    replayed: result.replayed,
+    sharedExpenseId: result.created_shared_expense_id,
+    transactionId: result.created_transaction_id,
+  };
+}
+
+function sharedExpenseReceiptFingerprint(
+  input: ReceiveSharedExpenseMemberInput,
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        description: input.description.trim(),
+        memberId: input.memberId,
+        notes: normalizeOptionalString(input.notes),
+        paymentMethodId: input.paymentMethodId,
+        receivedDate: input.receivedDate,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+}
+
+export async function receiveSharedExpenseMemberWithResult(
+  input: ReceiveSharedExpenseMemberInput,
+  userContext?: AuthenticatedUserContext,
+): Promise<CreateTransactionServiceResult> {
+  const context = userContext ?? (await getUserContext());
+  assertUuid(input.memberId, "Shared expense member");
+  assertUuid(input.paymentMethodId, "Receiving account");
+  const receivedDate = toIsoDate(input.receivedDate);
+  assertValidIsoDate(receivedDate);
+  assertDateNotBeforeUserCreated(receivedDate, context.createdAt);
+  const description = assertNonEmptyString(
+    input.description,
+    "Reimbursement description",
+  );
+  await assertUserPaymentMethod(
+    context.supabase,
+    context.userId,
+    input.paymentMethodId,
+  );
+  const idempotencyKey = input.idempotencyKey ?? crypto.randomUUID();
+  assertUuid(idempotencyKey, "Idempotency key");
+  const requestFingerprint = sharedExpenseReceiptFingerprint({
+    ...input,
+    description,
+    receivedDate,
+  });
+  const { data, error } = await context.supabase.rpc(
+    "receive_shared_expense_member",
+    {
+      p_description: encryptDescription(description),
+      p_idempotency_key: idempotencyKey,
+      p_member_id: input.memberId,
+      p_notes: encryptField(normalizeOptionalString(input.notes)),
+      p_payment_method_id: input.paymentMethodId,
+      p_received_at: receivedDate,
+      p_reimbursement_transaction_id: idempotencyKey,
+      p_request_fingerprint: requestFingerprint,
+    },
+  );
+  if (error) {
+    throw new Error(
+      `Unable to receive shared expense member: ${error.message}`,
+    );
+  }
+  const result = data?.[0];
+  if (!result?.created_transaction_id) {
+    throw new Error(
+      "Unable to receive shared expense member: no transaction returned",
+    );
   }
   return {
     replayed: result.replayed,
@@ -2972,7 +3283,9 @@ export async function createInvoiceAdvancePayment(
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message === "Invoice is already paid or unavailable." &&
+      (error.message === "Invoice is already paid or unavailable." ||
+        error.message ===
+          "Advance payment cannot exceed the remaining invoice.") &&
       (await hasExistingInvoiceRepayment(supabase, userId, entryIdempotencyKey))
     ) {
       return;
@@ -4331,6 +4644,66 @@ function finalizeTransactionRows(
     : resultTransactions;
 }
 
+function needsReimbursementContext(transaction: Transaction) {
+  return (
+    transaction.entryKind === "reimbursement" ||
+    transaction.entryIdempotencyKey?.endsWith(":expense") === true
+  );
+}
+
+async function enrichTransactionsWithReimbursementContext(
+  transactions: Transaction[],
+  supabase: SupabaseClient,
+) {
+  const persistedTransactions = transactions.filter(({ id }) => isUuid(id));
+  if (!persistedTransactions.some(needsReimbursementContext))
+    return transactions;
+
+  const { data, error } = await supabase.rpc(
+    "get_transaction_reimbursement_context",
+    { p_transaction_ids: persistedTransactions.map(({ id }) => id) },
+  );
+  if (error) {
+    throw new Error(`Unable to load reimbursement context: ${error.message}`);
+  }
+
+  const contexts = new Map(
+    ((Array.isArray(data) ? data : []) as ReimbursementContextRow[]).map(
+      (context) => [context.transaction_id, context],
+    ),
+  );
+
+  return transactions.map((transaction) => {
+    const context = contexts.get(transaction.id);
+    if (!context) return transaction;
+
+    return {
+      ...transaction,
+      originalExpenseSummary: {
+        amount: Number(context.original_amount),
+        description: decryptDescription(context.original_description) ?? "",
+        id: context.original_transaction_id,
+      },
+      reimbursementGroupId: context.reimbursement_group_id,
+      reimbursementSummary: {
+        grossAmount: Number(context.gross_amount),
+        netAmount: Number(context.net_amount),
+        pendingAmount: Number(context.pending_amount),
+        reimbursedAmount: Number(context.reimbursed_amount),
+      },
+      sharedExpenseMembers: (context.members ?? []).map((member) => ({
+        amount: Number(member.amount),
+        id: member.id,
+        name: decryptField(member.name) ?? "",
+        notes: decryptField(member.notes),
+        receivedAt: member.receivedAt ?? null,
+        reimbursementTransactionId: member.reimbursementTransactionId ?? null,
+        status: member.status,
+      })),
+    };
+  });
+}
+
 function applyTransactionDateRange<
   Query extends {
     gte: (column: string, value: string) => Query;
@@ -4509,7 +4882,9 @@ async function fetchTransactionRows(
     query = query.eq("payment_method_id", params.paymentMethodId);
   }
   if (params.offset !== undefined && params.limit) {
-    query = query.range(params.offset, params.offset + params.limit - 1);
+    query = query
+      .order("id")
+      .range(params.offset, params.offset + params.limit - 1);
   } else if (params.limit) {
     query = query.limit(params.limit);
   }
@@ -4644,7 +5019,7 @@ export async function listTransactions(options?: ListTransactionsOptions) {
         })
       : [];
 
-  return finalizeTransactionRows(rows, {
+  const transactions = finalizeTransactionRows(rows, {
     balanceAdjustments,
     filterByMonth,
     includeCreditCardInvoices: flags.includeCreditCardInvoices,
@@ -4655,6 +5030,8 @@ export async function listTransactions(options?: ListTransactionsOptions) {
     preserveCreditCardInvoicePurchases:
       flags.preserveCreditCardInvoicePurchases,
   });
+
+  return enrichTransactionsWithReimbursementContext(transactions, supabase);
 }
 
 async function getTotalSavedForMonth(
@@ -4684,7 +5061,8 @@ function sumTransactionsByType(
     if (type === "expense") {
       return sum + getPersonalSpendingAmount(transaction, transactions);
     }
-    if (transaction.type !== type) return sum;
+    if (transaction.type !== type || isRepaymentTransaction(transaction))
+      return sum;
     return sum + Math.abs(transaction.amount);
   }, 0);
 }
@@ -4696,6 +5074,7 @@ export async function getMonthlySummary(
   totalIncome: number;
   totalExpenses: number;
   totalSavings: number;
+  incomeRefunds?: number;
 }> {
   const selectedMonth = normalizeMonthValue(month);
   const ctx = userContext ?? (await getUserContext());
@@ -4704,8 +5083,13 @@ export async function getMonthlySummary(
     userContext: ctx,
   });
 
+  const incomeRefunds = transactions.reduce(
+    (total, transaction) => total + getIncomeRefundAmount(transaction),
+    0,
+  );
   return {
     totalIncome: sumTransactionsByType(transactions, "income"),
+    ...(incomeRefunds > 0 ? { incomeRefunds } : {}),
     totalExpenses: sumTransactionsByType(transactions, "expense"),
     totalSavings: sumTransactionsByType(transactions, "saving"),
   };
@@ -4868,7 +5252,14 @@ function buildDashboardSummaryData({
   );
 
   return {
-    currentBalance: totalIncome - totalExpenses - totalMonthSavings,
+    currentBalance:
+      totalIncome -
+      transactions.reduce(
+        (total, entry) => total + getIncomeRefundAmount(entry),
+        0,
+      ) -
+      totalExpenses -
+      totalMonthSavings,
     predictedExpenses,
     totalExpenses,
     totalIncome,
@@ -5140,7 +5531,9 @@ function buildReportTransactions(
       let amount = Math.abs(transaction.amount);
       let grossAmount = amount;
       let reimbursedAmount = 0;
-      if (transaction.type === "expense" && !repayment) {
+      if (entryKind === "income_refund") {
+        grossAmount = 0;
+      } else if (transaction.type === "expense" && !repayment) {
         grossAmount = getSpendingAmount(transaction);
         amount = getPersonalSpendingAmount(transaction, transactions);
         reimbursedAmount = Number((grossAmount - amount).toFixed(2));
@@ -5157,7 +5550,10 @@ function buildReportTransactions(
         financialMonth,
         grossAmount,
         paymentMethod: transaction.paymentMethodKey ?? null,
-        purchaseMonth: repayment ? null : transaction.date.slice(0, 7),
+        purchaseMonth:
+          repayment || entryKind === "income_refund"
+            ? null
+            : transaction.date.slice(0, 7),
         reimbursedAmount,
         relatedTransactionId: transaction.relatedTransactionId ?? null,
         statementDueDate: statement?.dueDate ?? null,
@@ -5171,25 +5567,27 @@ function buildReportTransactions(
 export async function getReportsData(
   month?: string,
   periodMonths?: number,
+  userContext?: AuthenticatedUserContext,
 ): Promise<ReportsData> {
   const selectedMonth = normalizeMonthValue(month);
   const safePeriodMonths = getSafeReportPeriod(periodMonths);
   const periodBuckets = getLastMonthKeys(selectedMonth, safePeriodMonths);
   const periodMonthSet = new Set(periodBuckets.map((bucket) => bucket.key));
-  const ctx = await getUserContext();
-  const transactions = await listTransactions({
-    includePrevious: true,
-    month: selectedMonth,
-    userContext: ctx,
-  });
+  const ctx = userContext ?? (await getUserContext());
+  const [transactions, bucketNetWorths] = await Promise.all([
+    listTransactions({
+      includePrevious: true,
+      month: selectedMonth,
+      userContext: ctx,
+    }),
+    Promise.all(
+      periodBuckets.map((bucket) => getTotalSavedForMonth(bucket.key, ctx)),
+    ),
+  ]);
   const transactionMonthPairs = transactions.map((transaction) => ({
     financialMonth: transaction.date.slice(0, 7),
     transaction,
   }));
-
-  const bucketNetWorths = await Promise.all(
-    periodBuckets.map((bucket) => getTotalSavedForMonth(bucket.key, ctx)),
-  );
 
   const monthlyReports = buildMonthlyReports({
     periodBuckets,

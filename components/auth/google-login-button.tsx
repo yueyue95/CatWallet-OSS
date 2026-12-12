@@ -37,7 +37,7 @@ export function GoogleLoginButton({
   return (
     <div className="space-y-3">
       <Button
-        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_32px_rgba(34,197,94,0.25)] hover:bg-primary/90"
+        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         disabled={isLoading}
         onClick={handleLogin}
         size="lg"
@@ -58,7 +58,7 @@ export function GoogleLoginButton({
       </Button>
 
       {error ? (
-        <p className="text-center text-sm text-red-300" role="alert">
+        <p className="text-center text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}

@@ -22,19 +22,20 @@ import {
 } from "@/lib/finance/transactions";
 import type { Database } from "@/lib/supabase/database.types";
 
+import { deriveUserCreationMonthDates } from "./user-creation-month";
+
 const runLocal = process.env.CATWALLET_RUN_LOCAL_TRANSFER_TESTS === "1";
 const createdUserIds: string[] = [];
-const today = new Date().toISOString().slice(0, 10);
-const testMonth = today.slice(0, 7);
-const openingDate = new Date(Date.now() - 86_400_000)
-  .toISOString()
-  .slice(0, 10);
-const transferDate = today;
 
 type Fixture = {
+  activityDate: string;
+  beforeCreationDate: string;
   client: SupabaseClient<Database>;
   context: AuthenticatedUserContext;
   destinationAccountId: string;
+  openingDate: string;
+  selectedMonth: string;
+  selectedMonthStart: string;
   sourceAccountId: string;
 };
 
@@ -101,21 +102,38 @@ async function createFixture(label: string): Promise<Fixture> {
     user: signedIn.data.user,
     userId: signedIn.data.user.id,
   };
+  const {
+    activityDate,
+    beforeCreationDate,
+    openingDate,
+    selectedMonth,
+    selectedMonthStart,
+  } = deriveUserCreationMonthDates(created.data.user.created_at);
   await Promise.all([
     setAccountOpeningBalance({
-      amount: 900,
+      amount: 1000,
       effectiveDate: openingDate,
       paymentMethodId: sourceAccountId,
       userContext: context,
     }),
     setAccountOpeningBalance({
-      amount: 300,
+      amount: 200,
       effectiveDate: openingDate,
       paymentMethodId: destinationAccountId,
       userContext: context,
     }),
   ]);
-  return { client, context, destinationAccountId, sourceAccountId };
+  return {
+    activityDate,
+    beforeCreationDate,
+    client,
+    context,
+    destinationAccountId,
+    openingDate,
+    selectedMonth,
+    selectedMonthStart,
+    sourceAccountId,
+  };
 }
 
 async function expectBalances(
@@ -136,15 +154,27 @@ async function expectBalances(
 }
 
 describe.skipIf(!runLocal)("local account transfer ledger", () => {
+  it("derives stable dates from the synthetic user's creation month", () => {
+    expect(deriveUserCreationMonthDates("2042-12-31T23:59:59.999Z")).toEqual({
+      activityDate: "2042-12-02",
+      beforeCreationDate: "2042-11-01",
+      openingDate: "2042-12-01",
+      selectedMonth: "2042-12",
+      selectedMonthStart: "2042-12-01",
+    });
+  });
+
   beforeAll(async () => {
     const localUrl = requiredEnv("NEXT_PUBLIC_SUPABASE_URL");
     const parsed = new URL(localUrl);
     if (parsed.hostname !== "127.0.0.1" || parsed.port !== "56431") {
-      throw new Error("Account transfer integration is restricted to Dragg");
+      throw new Error(
+        "Account transfer integration is restricted to CatWallet",
+      );
     }
     admin = createClient<Database>(
       localUrl,
-      requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
+      requiredEnv("SUPABASE_SECRET_KEY"),
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
     userA = await createFixture("a");
@@ -183,10 +213,26 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
   });
 
   it("moves assets atomically without affecting monthly financial totals", async () => {
+    await expect(
+      createAccountTransferWithResult(
+        {
+          amount: 1,
+          date: userA.beforeCreationDate,
+          description: "Synthetic transfer before account creation",
+          destinationAccountId: userA.destinationAccountId,
+          idempotencyKey: randomUUID(),
+          sourceAccountId: userA.sourceAccountId,
+        },
+        userA.context,
+      ),
+    ).rejects.toThrow(
+      "Transaction date cannot be earlier than the user creation month.",
+    );
+
     const idempotencyKey = randomUUID();
     const input = {
-      amount: 175,
-      date: transferDate,
+      amount: 150,
+      date: userA.activityDate,
       description: "Synthetic internal transfer",
       destinationAccountId: userA.destinationAccountId,
       idempotencyKey,
@@ -201,20 +247,22 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
     expect(created.transferId).toBe(idempotencyKey);
     expect(replayed.transferId).toBe(idempotencyKey);
 
-    await expectBalances(userA, 72500, 47500);
-    expect(await getMonthlySummary(testMonth, userA.context)).toEqual({
-      totalExpenses: 0,
-      totalIncome: 0,
-      totalSavings: 0,
-    });
+    await expectBalances(userA, 85000, 35000);
+    expect(await getMonthlySummary(userA.selectedMonth, userA.context)).toEqual(
+      {
+        totalExpenses: 0,
+        totalIncome: 0,
+        totalSavings: 0,
+      },
+    );
     const totalSaved = await userA.client.rpc("calculate_total_saved", {
-      p_selected_month: openingDate,
+      p_selected_month: userA.selectedMonthStart,
     });
     expect(totalSaved.error).toBeNull();
     expect(Number(totalSaved.data)).toBe(0);
 
     const transactions = await listTransactions({
-      month: testMonth,
+      month: userA.selectedMonth,
       userContext: userA.context,
     });
     const transferRows = transactions.filter(
@@ -265,7 +313,7 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
     expect(await deleteAccountTransfer(idempotencyKey, 3, userA.context)).toBe(
       3,
     );
-    await expectBalances(userA, 90000, 30000);
+    await expectBalances(userA, 100000, 20000);
     expect(await listAccountTransfers({ userContext: userA.context })).toEqual(
       [],
     );
@@ -282,7 +330,7 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
     expect(await restoreAccountTransfer(idempotencyKey, 4, userA.context)).toBe(
       4,
     );
-    await expectBalances(userA, 72500, 47500);
+    await expectBalances(userA, 85000, 35000);
 
     expect(await listAccountTransfers({ userContext: userB.context })).toEqual(
       [],
@@ -297,7 +345,7 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
       createAccountTransferWithResult(
         {
           amount: 10,
-          date: transferDate,
+          date: userA.activityDate,
           description: "Synthetic cross-user transfer",
           destinationAccountId: userB.destinationAccountId,
           idempotencyKey: randomUUID(),
@@ -317,7 +365,7 @@ describe.skipIf(!runLocal)("local account transfer ledger", () => {
       createAccountTransferWithResult(
         {
           amount: 10,
-          date: transferDate,
+          date: userA.activityDate,
           description: "Synthetic card transfer",
           destinationAccountId: credit.data!.id,
           idempotencyKey: randomUUID(),

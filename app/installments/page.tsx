@@ -26,7 +26,7 @@ function resolveInstallmentsView(view: string | string[] | undefined) {
 
 export default async function InstallmentsPage({
   searchParams,
-}: InstallmentsPageProps = {}) {
+}: InstallmentsPageProps) {
   const userContext = await getUserContext();
   const view = resolveInstallmentsView((await searchParams)?.view);
   const [allItems, formOptions, sinkingFunds] = await Promise.all([

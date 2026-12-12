@@ -3,6 +3,21 @@ import {
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import {
+  categoryBudgetKeySchema,
+  categoryBudgetMonthSchema,
+  categoryBudgetSetSchema,
+  categoryBudgetToday,
+  listCategoryBudgets,
+} from "@/lib/finance/category-budgets";
+import {
+  changeReconciliation,
+  getReconciliation,
+  reconciliationBatchSchema,
+  reconciliationPreviewSchema,
+  reconciliationWriteSchema,
+  stageReconciliation,
+} from "@/lib/finance/reconciliation";
 
 import { type McpAuthContextProvider } from "@/mcp/auth/context";
 import {
@@ -21,6 +36,7 @@ import {
   createInstallmentTransportSchema,
   createPaymentAccountSchema,
   createReimbursementSchema,
+  createSharedExpenseSchema,
   deleteCategorySchema,
   deleteCoolingItemSchema,
   deleteGoalSchema,
@@ -72,6 +88,7 @@ import {
 } from "@/mcp/schemas";
 import {
   addBalanceAdjustmentMutation,
+  changeCategoryBudgetMutation,
   createAccountTransferMutation,
   archiveCategoryMutation,
   createCategoryMutation,
@@ -82,6 +99,7 @@ import {
   createGoalMutation,
   createPaymentAccountMutation,
   createReimbursementMutation,
+  createSharedExpenseMutation,
   createSinkingFundMutation,
   deletePaymentAccountMutation,
   deleteAccountTransferMutation,
@@ -145,6 +163,7 @@ import {
 
 export type McpServerOptions = {
   auth: McpAuthContextProvider;
+  maxToolInputElements?: number;
   mutationDependencies?: McpMutationDependencies;
   now?: () => Date;
   oauthScopes?: string[];
@@ -251,7 +270,7 @@ function registerMutationTool<TInput extends z.ZodType>(
     {
       annotations: {
         destructiveHint: false,
-        idempotentHint: true,
+        idempotentHint: name !== "preview_reconciliation",
         openWorldHint: false,
         readOnlyHint: false,
       },
@@ -286,6 +305,15 @@ function registerMutationTool<TInput extends z.ZodType>(
 function transactionView(
   transaction: Awaited<ReturnType<McpReadModels["listTransactions"]>>[number],
 ) {
+  const isReimbursement = transaction.entryKind === "reimbursement";
+  let transactionKind = "ordinary_expense";
+  if (isReimbursement) transactionKind = "reimbursement";
+  else if (transaction.entryKind === "income_refund")
+    transactionKind = "income_refund";
+  else if (transaction.entryKind === "transfer") transactionKind = "transfer";
+  else if (transaction.type === "income") transactionKind = "ordinary_income";
+  else if (transaction.type === "saving") transactionKind = "saving";
+  const reimbursementSummary = transaction.reimbursementSummary ?? null;
   return {
     amount: transaction.amount,
     category: transaction.categoryKey,
@@ -309,6 +337,16 @@ function transactionView(
     notes: transaction.notes ?? null,
     paymentAccount: transaction.paymentMethodKey ?? null,
     paymentAccountId: transaction.paymentMethodId ?? null,
+    transactionKind,
+    isReimbursement,
+    originalTransactionId: transaction.relatedTransactionId ?? null,
+    reimbursementGroupId: transaction.reimbursementGroupId ?? null,
+    originalExpense: transaction.originalExpenseSummary ?? null,
+    originalAmount: transaction.originalExpenseSummary?.amount ?? null,
+    grossAmount: reimbursementSummary?.grossAmount ?? null,
+    reimbursedAmount: reimbursementSummary?.reimbursedAmount ?? null,
+    pendingAmount: reimbursementSummary?.pendingAmount ?? null,
+    netExpense: reimbursementSummary?.netAmount ?? null,
     type: transaction.type,
   };
 }
@@ -343,10 +381,98 @@ function resourceLifecycleStatus(item: {
   return item.isEnabled ? "active" : "disabled";
 }
 
+function registerCategoryBudgetTools(
+  server: McpServer,
+  options: McpServerOptions,
+) {
+  const today = () =>
+    categoryBudgetToday(
+      options.timeZone ?? resolveMcpTimeZone(),
+      options.now?.(),
+    );
+  const idempotency = { idempotencyKey: z.uuid() };
+  registerReadOnlyTool(
+    server,
+    options,
+    "list_category_budgets",
+    "Read monthly category budgets, purchase-month gross/net spending, receipts and projections.",
+    z.object({ month: categoryBudgetMonthSchema.optional() }).strict(),
+    (input, context) => {
+      const date = today();
+      return listCategoryBudgets(
+        context,
+        input.month ?? date.slice(0, 7),
+        date,
+      );
+    },
+  );
+  registerMutationTool(
+    server,
+    options,
+    "set_category_budget",
+    "Set one monthly category budget in integer cents. Use list_categories for category IDs.",
+    categoryBudgetSetSchema.extend(idempotency).strict(),
+    (input, context) => changeCategoryBudgetMutation(input, context, today()),
+  );
+  registerMutationTool(
+    server,
+    options,
+    "clear_category_budget",
+    "Clear one monthly category budget and read back its current usage.",
+    categoryBudgetKeySchema.extend(idempotency).strict(),
+    (input, context) => changeCategoryBudgetMutation(input, context, today()),
+  );
+}
+
+function registerReconciliationTools(
+  server: McpServer,
+  options: McpServerOptions,
+) {
+  registerMutationTool(
+    server,
+    options,
+    "preview_reconciliation",
+    "Stage an immutable preview for up to 100 standardized rows on one MYR account. Review its exceptions before applying.",
+    reconciliationPreviewSchema,
+    stageReconciliation,
+  );
+  registerReadOnlyTool(
+    server,
+    options,
+    "get_reconciliation",
+    "Read your reconciliation preview, status, and receipts.",
+    reconciliationBatchSchema,
+    getReconciliation,
+  );
+  const descriptions = {
+    apply:
+      "Apply the matches and ordinary ledger changes in an immutable preview. Special entries and exceptions are excluded.",
+    verify:
+      "Verify the financial read models, ledger revisions and source mappings for the current receipt. An unresolved receipt blocks new batches for this user.",
+    undo: "Undo the eligible ledger changes and source links in a reconciliation batch.",
+    restore:
+      "Restore a previously undone reconciliation batch if the ledger and mappings still permit it.",
+  } as const;
+  for (const action of ["apply", "verify", "undo", "restore"] as const) {
+    registerMutationTool(
+      server,
+      options,
+      `${action}_reconciliation`,
+      descriptions[action],
+      reconciliationWriteSchema,
+      (input, context) => changeReconciliation(action, input, context),
+    );
+  }
+}
+
 export function createMcpServer(options: McpServerOptions) {
   const server = new McpServer(
     { name: "catwallet", version: "0.1.1" },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: { tools: {} },
+      // A full import has 100 rows of up to eight fields, plus envelope keys.
+      maxToolInputElements: options.maxToolInputElements ?? 1024,
+    },
   );
 
   registerReadOnlyTool(
@@ -794,6 +920,14 @@ export function createMcpServer(options: McpServerOptions) {
     createReimbursementSchema,
     (input, context) => createReimbursementMutation(input, context),
   );
+  registerMutationTool(
+    server,
+    options,
+    "create_shared_expense",
+    "Create one idempotent shared expense and its initially received reimbursements atomically.",
+    createSharedExpenseSchema,
+    (input, context) => createSharedExpenseMutation(input, context),
+  );
 
   registerMutationTool(
     server,
@@ -1116,6 +1250,8 @@ export function createMcpServer(options: McpServerOptions) {
     (input, context) => restoreTransactionImport(input, context),
   );
 
+  registerCategoryBudgetTools(server, options);
+  registerReconciliationTools(server, options);
   return server;
 }
 

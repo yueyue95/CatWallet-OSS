@@ -40,12 +40,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { type MonthlyReport } from "@/lib/finance/monthly-report";
+import Link from "next/link";
+import { CategoryBudgetList } from "@/components/dashboard/category-budget-list";
+import type { CategoryBudget } from "@/lib/finance/category-budgets";
 import { type ReportsData } from "@/lib/finance/transactions";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type ReportsScreenProps = {
   monthlyReport: MonthlyReport;
+  categoryBudgets?: CategoryBudget[];
   reportsData: ReportsData;
 };
 
@@ -226,7 +230,9 @@ function buildPdfTransactionSections(
   const expenseLines = transactions
     .filter(
       (transaction) =>
-        transaction.type === "expense" && transaction.entryKind !== "repayment",
+        transaction.type === "expense" &&
+        transaction.entryKind !== "repayment" &&
+        transaction.entryKind !== "income_refund",
     )
     .map(formatTransactionLine);
   const settlementLines = transactions
@@ -726,20 +732,62 @@ function MonthlyBreakdownRow({
   t: (key: string) => string;
 }) {
   return (
-    <tr className="border-b border-border last:border-0 hover:bg-accent/50">
-      <td className="p-4 font-medium text-foreground">
+    <tr
+      role="row"
+      className="border-b border-border last:border-0 hover:bg-accent/50 max-sm:grid max-sm:grid-cols-2 max-sm:p-3"
+    >
+      <td
+        role="cell"
+        className="p-4 font-medium text-foreground max-sm:col-span-2 max-sm:px-2 max-sm:py-1"
+      >
         {t(report.monthKey)} {report.year}
       </td>
-      <td className="p-4 text-right text-income">
+      <td
+        role="cell"
+        className="p-4 text-right tabular-nums text-income max-sm:flex max-sm:flex-col max-sm:items-start max-sm:px-2 max-sm:py-1.5"
+      >
+        <span
+          aria-hidden="true"
+          className="text-xs font-normal text-muted-foreground sm:hidden"
+        >
+          {t("common.income")}
+        </span>
         {formatCurrency(report.income)}
       </td>
-      <td className="p-4 text-right text-expense">
+      <td
+        role="cell"
+        className="p-4 text-right tabular-nums text-expense max-sm:flex max-sm:flex-col max-sm:items-start max-sm:px-2 max-sm:py-1.5"
+      >
+        <span
+          aria-hidden="true"
+          className="text-xs font-normal text-muted-foreground sm:hidden"
+        >
+          {t("common.expense")}
+        </span>
         {formatCurrency(report.expenses)}
       </td>
-      <td className="p-4 text-right text-savings">
+      <td
+        role="cell"
+        className="p-4 text-right tabular-nums text-savings max-sm:flex max-sm:flex-col max-sm:items-start max-sm:px-2 max-sm:py-1.5"
+      >
+        <span
+          aria-hidden="true"
+          className="text-xs font-normal text-muted-foreground sm:hidden"
+        >
+          {t("screen.reports.longTermSavings")}
+        </span>
         {formatCurrency(report.grossSavings)}
       </td>
-      <td className="p-4 text-right font-semibold text-foreground">
+      <td
+        role="cell"
+        className="p-4 text-right tabular-nums font-semibold text-foreground max-sm:flex max-sm:flex-col max-sm:items-start max-sm:px-2 max-sm:py-1.5"
+      >
+        <span
+          aria-hidden="true"
+          className="text-xs font-normal text-muted-foreground sm:hidden"
+        >
+          {t("screen.reports.netWorth")}
+        </span>
         {formatCurrency(report.netWorth)}
       </td>
     </tr>
@@ -772,12 +820,13 @@ function MonthlyBreakdownTable({
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
+          <table role="table" className="w-full max-sm:block">
+            <thead className="max-sm:sr-only">
+              <tr role="row" className="border-b border-border">
                 {headings.map((heading, index) => (
                   <th
                     key={heading}
+                    scope="col"
                     className={cn(
                       "p-4 text-sm font-medium text-muted-foreground",
                       index === 0 ? "text-left" : "text-right",
@@ -788,7 +837,7 @@ function MonthlyBreakdownTable({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup" className="max-sm:block">
               {monthlyReports.map((report) => (
                 <MonthlyBreakdownRow
                   key={report.month}
@@ -923,11 +972,13 @@ function InstallmentReportList({
 
 function MonthlyCatWalletReport({
   report,
+  categoryBudgets,
   formatCurrency,
   formatDate,
   t,
 }: {
   report: MonthlyReport;
+  categoryBudgets?: CategoryBudget[];
   formatCurrency: (value: number) => string;
   formatDate: (value: string, options?: Intl.DateTimeFormatOptions) => string;
   t: (key: string) => string;
@@ -959,7 +1010,15 @@ function MonthlyCatWalletReport({
         <CardContent className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <ReportMetric
             label={t("screen.reports.incomeMetric")}
-            value={formatCurrency(report.core.income)}
+            value={formatCurrency(report.core.grossIncome)}
+          />
+          <ReportMetric
+            label={t("screen.reports.incomeRefundsMetric")}
+            value={formatCurrency(report.core.incomeRefunds)}
+          />
+          <ReportMetric
+            label={t("screen.reports.netIncomeMetric")}
+            value={formatCurrency(report.core.netIncome)}
           />
           <ReportMetric
             label={t("screen.reports.actualExpensesMetric")}
@@ -1021,6 +1080,24 @@ function MonthlyCatWalletReport({
               <p className="text-sm text-muted-foreground">
                 {t("screen.reports.emptyMonth")}
               </p>
+            )}
+            {categoryBudgets && (
+              <details className="space-y-3 rounded-xl border border-border p-3">
+                <summary className="cursor-pointer font-semibold">
+                  {t("ux.categoryDetails")}
+                </summary>
+                <CategoryBudgetList
+                  items={categoryBudgets}
+                  month={report.month}
+                  editable={false}
+                />
+                <Link
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4"
+                  href={`/budgets?month=${report.month}`}
+                >
+                  {t("ux.openBudgets")}
+                </Link>
+              </details>
             )}
             <div className="border-t border-border pt-3 text-sm">
               <div className="flex justify-between">
@@ -1197,6 +1274,7 @@ function MonthlyCatWalletReport({
 
 export function ReportsScreen({
   monthlyReport,
+  categoryBudgets,
   reportsData,
 }: ReportsScreenProps) {
   const { formatCurrency, formatDate, t } = useI18n();
@@ -1238,22 +1316,57 @@ export function ReportsScreen({
         }
       />
 
-      <ReportsSummaryCards
-        currentMonth={currentMonth}
-        previousMonth={previousMonth}
-        incomeChange={incomeChange}
-        expenseChange={expenseChange}
-        savingsChange={savingsChange}
-        formatCurrency={formatCurrency}
-        t={t}
-      />
+      <section
+        className="mb-4 grid gap-3 sm:grid-cols-2"
+        aria-label={t("ux.reportSummary")}
+      >
+        <div className="rounded-2xl border bg-primary-light p-4">
+          <p className="text-sm text-muted-foreground">
+            {t("screen.reports.actualExpensesMetric")}
+          </p>
+          <p className="my-1 text-2xl font-bold tabular-nums">
+            {formatCurrency(monthlyReport.core.actualExpenses)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {t("ux.actualExplanation")}
+          </p>
+        </div>
+        <div className="rounded-2xl border bg-card p-4">
+          <p className="text-sm text-muted-foreground">
+            {t("screen.reports.netBalanceMetric")}
+          </p>
+          <p className="my-1 text-2xl font-bold tabular-nums">
+            {formatCurrency(monthlyReport.core.netBalance)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {t("ux.netExplanation")}
+          </p>
+        </div>
+      </section>
 
-      <MonthlyCatWalletReport
-        report={monthlyReport}
-        formatCurrency={formatCurrency}
-        formatDate={formatDate}
-        t={t}
-      />
+      <details className="mb-6 rounded-2xl border bg-card p-4">
+        <summary className="cursor-pointer py-2 font-semibold">
+          {t("ux.reportDetails")}
+        </summary>
+        <div className="pt-3">
+          <MonthlyCatWalletReport
+            report={monthlyReport}
+            categoryBudgets={categoryBudgets}
+            formatCurrency={formatCurrency}
+            formatDate={formatDate}
+            t={t}
+          />
+          <ReportsSummaryCards
+            currentMonth={currentMonth}
+            previousMonth={previousMonth}
+            incomeChange={incomeChange}
+            expenseChange={expenseChange}
+            savingsChange={savingsChange}
+            formatCurrency={formatCurrency}
+            t={t}
+          />
+        </div>
+      </details>
 
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <IncomeVsExpensesChartCard
@@ -1268,6 +1381,9 @@ export function ReportsScreen({
         />
       </div>
 
+      <p className="mb-2 text-sm text-muted-foreground">
+        {t("ux.cumulativeExplanation")}
+      </p>
       <MonthlyBreakdownTable
         monthlyReports={monthlyReports}
         formatCurrency={formatCurrency}

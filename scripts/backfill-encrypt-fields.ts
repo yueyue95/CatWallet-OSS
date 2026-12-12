@@ -18,8 +18,8 @@ function requireEnv(name: string): string {
 
 function getClient() {
   const url = requireEnv("NEXT_PUBLIC_SUPABASE_URL");
-  const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
-  return createClient(url, serviceRoleKey);
+  const secretKey = requireEnv("SUPABASE_SECRET_KEY");
+  return createClient(url, secretKey);
 }
 
 type ProfileRow = { id: string; name: string | null; email: string | null };

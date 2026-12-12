@@ -106,7 +106,13 @@ function mutationDependencies(): McpMutationDependencies {
   };
 }
 
-function testServer() {
+function testServer({
+  bodyLimitBytes = 1024,
+  maxToolInputElements,
+}: {
+  bodyLimitBytes?: number;
+  maxToolInputElements?: number;
+} = {}) {
   const reads = readModels();
   const mutations = mutationDependencies();
   const handler = createCatWalletMcpHttpHandler({
@@ -118,8 +124,9 @@ function testServer() {
       };
     },
     authorizationServerUrl: new URL("http://localhost:55431/auth/v1"),
-    bodyLimitBytes: 1024,
+    bodyLimitBytes,
     mcpServerOptions: {
+      maxToolInputElements,
       mutationDependencies: mutations,
       now: () => new Date("2026-08-31T16:30:00.000Z"),
       readModels: reads,
@@ -154,7 +161,101 @@ function clientFor(
   return { client, transport };
 }
 
+function postRpc(
+  handler: ReturnType<typeof testServer>["handler"],
+  body: string,
+) {
+  return handler.fetch(
+    new Request("http://localhost:3000/api/mcp", {
+      body,
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: "Bearer token-a",
+        "content-type": "application/json",
+        host: "localhost:3000",
+      },
+      method: "POST",
+    }),
+  );
+}
+
 describe("CatWallet Streamable HTTP contract", () => {
+  it.each([
+    [
+      "array entries",
+      (count: number) => ({
+        values: Array.from({ length: count - 1 }, () => 0),
+      }),
+    ],
+    [
+      "object keys",
+      (count: number) =>
+        Object.fromEntries(
+          Array.from({ length: count }, (_, index) => [`key${index}`, 0]),
+        ),
+    ],
+  ] as const)(
+    "bounds tool input %s before schema validation",
+    async (_label, args) => {
+      const { handler } = testServer({ maxToolInputElements: 8 });
+      const { client, transport } = clientFor(handler, "token-a");
+      await client.connect(transport);
+      try {
+        const call = (n: number) =>
+          client.callTool({ name: "get_capabilities", arguments: args(n) });
+        const boundary = await call(8);
+        expect(boundary.isError).toBe(true);
+        expect(JSON.stringify(boundary)).toContain("Unrecognized key");
+        const rejected = await call(9);
+        expect(rejected.isError).toBe(true);
+        expect(JSON.stringify(rejected)).toContain("maximum of 8 elements");
+        const next = await client.callTool({
+          name: "get_capabilities",
+          arguments: {},
+        });
+        expect(next.structuredContent).toMatchObject({ ok: true });
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  it("accepts the SDK batch boundary and rejects one extra message", async () => {
+    const { handler } = testServer({ bodyLimitBytes: 8192 });
+    const batch = (count: number) =>
+      JSON.stringify(
+        Array.from({ length: count }, (_, id) => ({
+          jsonrpc: "2.0",
+          method: "ping",
+          id,
+        })),
+      );
+    const allowed = await postRpc(handler, batch(100));
+    expect(allowed.status).toBe(200);
+    const responses = (await allowed.text())
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map(
+        (line) => JSON.parse(line.slice(6)) as { id: number; result: object },
+      );
+    expect(responses.map(({ id }) => id).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 100 }, (_, id) => id),
+    );
+    const rejected = await postRpc(handler, batch(101));
+    expect(rejected.status).toBe(400);
+    await expect(rejected.json()).resolves.toMatchObject({
+      error: { code: -32600 },
+    });
+    expect((await postRpc(handler, batch(1))).status).toBe(200);
+  });
+
+  it("accepts the exact byte limit and rejects one extra byte", async () => {
+    const { handler } = testServer();
+    const body = JSON.stringify({ jsonrpc: "2.0", method: "ping", id: 1 });
+    expect((await postRpc(handler, body.padEnd(1024))).status).toBe(200);
+    expect((await postRpc(handler, body.padEnd(1025))).status).toBe(413);
+    expect((await postRpc(handler, body)).status).toBe(200);
+  });
   it("serves protected-resource metadata without secrets", async () => {
     const response = protectedResourceMetadataResponse({
       authorizationServerUrl: new URL("http://localhost:55431/auth/v1"),
@@ -389,7 +490,29 @@ describe("CatWallet Streamable HTTP contract", () => {
       result: { tools: Array<Record<string, unknown>> };
     };
     expect(response.status, JSON.stringify(body)).toBe(200);
-    expect(body.result.tools.length).toBeGreaterThan(0);
+    expect(body.result.tools).toHaveLength(76);
+    expect(
+      body.result.tools.filter(
+        ({ name }) =>
+          String(name).endsWith("category_budget") ||
+          name === "list_category_budgets",
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "list_category_budgets",
+          annotations: expect.objectContaining({ readOnlyHint: true }),
+        }),
+        expect.objectContaining({
+          name: "set_category_budget",
+          annotations: expect.objectContaining({ readOnlyHint: false }),
+        }),
+        expect.objectContaining({
+          name: "clear_category_budget",
+          annotations: expect.objectContaining({ readOnlyHint: false }),
+        }),
+      ]),
+    );
     for (const tool of body.result.tools) {
       expect(tool.securitySchemes).toEqual([{ scopes: [], type: "oauth2" }]);
       expect(tool._meta).toMatchObject({

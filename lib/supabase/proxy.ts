@@ -3,8 +3,13 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import type { Database } from "./database.types";
 import { getSupabaseServerUrl } from "./server-url";
+import {
+  finishPreviewProxyTiming,
+  startPreviewProxyTiming,
+} from "./preview-timing";
 
 export async function updateSession(request: NextRequest) {
+  const timing = startPreviewProxyTiming(request);
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(
@@ -34,7 +39,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  await supabase.auth.getClaims();
-
+  const { data } = await supabase.auth.getClaims();
+  finishPreviewProxyTiming(
+    timing,
+    supabaseResponse,
+    data?.claims ? "claims" : "missing",
+  );
   return supabaseResponse;
 }

@@ -45,6 +45,9 @@ const monthlyReport = {
     fixedCommitments: 0,
     funMoney: { budget: 0, percentage: 0, remaining: 0, spent: 0 },
     income: 0,
+    grossIncome: 0,
+    incomeRefunds: 0,
+    netIncome: 0,
     longTermSavings: 0,
     netBalance: 0,
     safeToSpend: 0,
@@ -86,6 +89,50 @@ const reportsData = {
 } as unknown as ReportsData;
 
 describe("ReportsScreen", () => {
+  it("discloses a post-month adjustment and shows the receipt date and account only for affected categories", () => {
+    const food = {
+      categoryId: "food",
+      name: "Food",
+      grossCents: 7431,
+      reimbursedCents: 2170,
+      netCents: 5261,
+      count: 1,
+      budgetCents: null,
+      remainingCents: null,
+      usagePercentage: null,
+      projectedCents: 5261,
+      status: "unset" as const,
+      adjustedAfterMonth: true,
+      receipts: [
+        {
+          id: "receipt-1",
+          originalTransactionId: "expense-1",
+          date: "2026-10-03",
+          accountName: "Synthetic wallet",
+          amount: 21.7,
+        },
+      ],
+    };
+    const adjusted = renderToStaticMarkup(
+      <ReportsScreen
+        reportsData={reportsData}
+        monthlyReport={monthlyReport}
+        categoryBudgets={[food]}
+      />,
+    );
+    const unchanged = renderToStaticMarkup(
+      <ReportsScreen
+        reportsData={reportsData}
+        monthlyReport={monthlyReport}
+        categoryBudgets={[{ ...food, adjustedAfterMonth: false, receipts: [] }]}
+      />,
+    );
+    expect(adjusted).toContain("screen.reports.categoryAdjusted");
+    expect(adjusted).toContain("2026-10-03");
+    expect(adjusted).toContain("Synthetic wallet");
+    expect(adjusted).toContain("RM52.61");
+    expect(unchanged).not.toContain("screen.reports.categoryAdjusted");
+  });
   it("uses a zero-baseline explanation and negative styling for a deficit", () => {
     const data = {
       ...reportsData,
@@ -132,6 +179,24 @@ describe("ReportsScreen", () => {
     );
 
     expect(markup).toContain("下降 100% screen.reports.vsLastMonth");
+  });
+
+  it("shows income refunds and negative net income in separate metrics", () => {
+    const markup = renderToStaticMarkup(
+      <ReportsScreen
+        monthlyReport={{
+          ...monthlyReport,
+          core: {
+            ...monthlyReport.core,
+            incomeRefunds: 17.25,
+            netIncome: -17.25,
+          },
+        }}
+        reportsData={reportsData}
+      />,
+    );
+    expect(markup).toMatch(/screen\.reports\.incomeRefundsMetric[^]*?RM17\.25/);
+    expect(markup).toMatch(/screen\.reports\.netIncomeMetric[^]*?RM-17\.25/);
   });
 
   it("does not render the removed cash-flow shortfall metric", () => {

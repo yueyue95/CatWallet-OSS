@@ -12,12 +12,10 @@ import {
 export const sidebarRoutes = [
   "/dashboard",
   "/transactions",
-  "/categories",
   "/budgets",
   "/payments",
   "/reports",
-  "/goals",
-  "/settings",
+  "/more",
 ];
 
 function getPrefetchTargets(pathname: string, searchParams: URLSearchParams) {

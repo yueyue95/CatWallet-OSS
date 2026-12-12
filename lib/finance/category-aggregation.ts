@@ -30,6 +30,7 @@ export function buildExpensesByCategoryData(
       (transaction) =>
         transaction.type !== "income" &&
         !isRepaymentTransaction(transaction) &&
+        transaction.entryKind !== "income_refund" &&
         isCategoryGroup(transaction.group),
     )
     .reduce((acc, transaction) => {

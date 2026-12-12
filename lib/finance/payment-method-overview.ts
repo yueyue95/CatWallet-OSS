@@ -165,6 +165,7 @@ export function getPaymentMethodDetail(options: {
         transaction.paymentMethodId === paymentMethod.id &&
         !isRetiredFutureInstallmentProjection(transaction, today) &&
         !isRepaymentTransaction(transaction) &&
+        transaction.entryKind !== "income_refund" &&
         (paymentMethod.type === "credit" ||
           !selectedMonth ||
           transaction.date.slice(0, 7) === selectedMonth) &&

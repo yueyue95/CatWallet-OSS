@@ -10,6 +10,7 @@ import {
   createInvoiceAdvancePayment,
   createPaymentMethod,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   createSubscription,
   createTransaction,
   deleteCategory,
@@ -22,6 +23,8 @@ import {
   deleteTransaction,
   previewInstallmentPrepayment,
   previewDeleteInstallment,
+  listTransactions,
+  receiveSharedExpenseMemberWithResult,
   restoreInstallment,
   restoreAccountTransfer,
   setSubscriptionPaused,
@@ -30,11 +33,13 @@ import {
   type CreateInvoiceAdvancePaymentInput,
   type CreatePaymentMethodInput,
   type CreateReimbursementInput,
+  type CreateSharedExpenseInput,
   type CreateSubscriptionInput,
   type AdvanceInstallmentsInput,
   type DeleteInstallmentsInput,
   type DeleteSubscriptionOccurrencesInput,
   type NewTransactionInput,
+  type ReceiveSharedExpenseMemberInput,
   type UpdateCategoryInput,
   type UpdateAccountTransferInput,
   type UpdatePaymentMethodInput,
@@ -236,6 +241,87 @@ const reimbursementActionSchema = z
     notes: safeOptionalNotesSchema,
     originalTransactionId: uuidSchema,
     paymentMethod: uuidSchema,
+  })
+  .strict();
+
+const precisePositiveMoneySchema = z
+  .number()
+  .finite()
+  .positive()
+  .max(1_000_000_000)
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7,
+    "Amount must use at most two decimal places",
+  );
+
+const sharedExpenseMemberActionSchema = z
+  .object({
+    amount: precisePositiveMoneySchema,
+    name: safeShortTextSchema,
+    notes: safeOptionalNotesSchema,
+    paymentMethodId: uuidSchema.nullable().optional(),
+    receivedDate: dateSchema.nullable().optional(),
+    status: z.enum(["pending", "received"]),
+  })
+  .strict()
+  .superRefine((member, context) => {
+    if (
+      member.status === "received" &&
+      (!member.paymentMethodId || !member.receivedDate)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Received members require receipt details",
+        path: ["status"],
+      });
+    }
+    if (
+      member.status === "pending" &&
+      (member.paymentMethodId || member.receivedDate)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Pending members cannot have receipt details",
+        path: ["status"],
+      });
+    }
+  });
+
+const sharedExpenseActionSchema = z
+  .object({
+    amount: precisePositiveMoneySchema,
+    categoryId: uuidSchema,
+    countsTowardFunMoney: z.boolean().optional(),
+    date: dateSchema,
+    description: safeShortTextSchema,
+    idempotencyKey: uuidSchema.optional(),
+    members: z.array(sharedExpenseMemberActionSchema).min(1).max(50),
+    notes: safeOptionalNotesSchema,
+    paymentMethodId: uuidSchema,
+  })
+  .strict()
+  .superRefine((input, context) => {
+    const memberTotal = input.members.reduce(
+      (total, member) => total + member.amount,
+      0,
+    );
+    if (Math.round(memberTotal * 100) > Math.round(input.amount * 100)) {
+      context.addIssue({
+        code: "custom",
+        message: "Member total exceeds original expense",
+        path: ["members"],
+      });
+    }
+  });
+
+const receiveSharedExpenseMemberActionSchema = z
+  .object({
+    description: safeShortTextSchema,
+    idempotencyKey: uuidSchema.optional(),
+    memberId: uuidSchema,
+    notes: safeOptionalNotesSchema,
+    paymentMethodId: uuidSchema,
+    receivedDate: dateSchema,
   })
   .strict();
 
@@ -464,11 +550,39 @@ export async function restoreAccountTransferAction(data: {
   return revision;
 }
 
+export async function listReimbursementTransactionsAction(localToday: string) {
+  return listTransactions({
+    includePrevious: true,
+    includeFuture: true,
+    to: z.iso.date().parse(localToday),
+  });
+}
+
 export async function createReimbursementAction(
   data: CreateReimbursementInput,
 ) {
   const result = await createReimbursementWithResult(
     reimbursementActionSchema.parse(data),
+  );
+  revalidateAccountTransferPaths();
+  return result;
+}
+
+export async function createSharedExpenseAction(
+  data: CreateSharedExpenseInput,
+) {
+  const result = await createSharedExpenseWithResult(
+    sharedExpenseActionSchema.parse(data),
+  );
+  revalidateAccountTransferPaths();
+  return result;
+}
+
+export async function receiveSharedExpenseMemberAction(
+  data: ReceiveSharedExpenseMemberInput,
+) {
+  const result = await receiveSharedExpenseMemberWithResult(
+    receiveSharedExpenseMemberActionSchema.parse(data),
   );
   revalidateAccountTransferPaths();
   return result;

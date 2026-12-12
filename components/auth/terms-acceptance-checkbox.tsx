@@ -13,12 +13,12 @@ function TermsAcceptanceLabel() {
   return (
     <Label
       htmlFor="auth-accept-terms"
-      className="text-sm font-normal leading-5 text-zinc-300"
+      className="text-sm font-normal leading-5 text-muted-foreground"
     >
       <p>
         {t("auth.acceptTermsPrefix")}{" "}
         <a
-          className="underline underline-offset-4 hover:text-white"
+          className="underline underline-offset-4 hover:text-foreground"
           href={termsOfUseUrl}
           onClick={(event) => event.stopPropagation()}
           rel="noopener noreferrer"
@@ -28,7 +28,7 @@ function TermsAcceptanceLabel() {
         </a>{" "}
         {t("auth.acceptTermsAnd")}{" "}
         <a
-          className="underline underline-offset-4 hover:text-white"
+          className="underline underline-offset-4 hover:text-foreground"
           href={privacyPolicyUrl}
           onClick={(event) => event.stopPropagation()}
           rel="noopener noreferrer"
@@ -66,7 +66,7 @@ export function TermsAcceptanceCheckbox({
         <TermsAcceptanceLabel />
       </div>
       {error ? (
-        <p className="text-sm text-red-300" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}

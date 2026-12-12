@@ -92,10 +92,10 @@ function UpdatePasswordHeader() {
   const { t } = useI18n();
   return (
     <div className="space-y-3">
-      <h1 className="text-3xl font-bold tracking-normal text-white">
+      <h1 className="text-3xl font-bold tracking-normal text-foreground">
         {t("auth.updatePassword")}
       </h1>
-      <p className="text-sm leading-6 text-zinc-300">
+      <p className="text-sm leading-6 text-muted-foreground">
         {t("auth.updatePasswordInstructions")}
       </p>
     </div>
@@ -144,13 +144,13 @@ function UpdatePasswordFormBody({
       />
 
       {errors.form ? (
-        <p className="text-center text-sm text-red-300" role="alert">
+        <p className="text-center text-sm text-destructive" role="alert">
           {errors.form}
         </p>
       ) : null}
 
       <Button
-        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground shadow-[0_0_32px_rgba(34,197,94,0.25)] hover:bg-primary/90"
+        className="h-11 w-full bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
         disabled={isLoading}
         size="lg"
         type="submit"
@@ -187,7 +187,7 @@ export function UpdatePasswordCard() {
   }
 
   return (
-    <section className="w-full max-w-md rounded-lg border border-white/10 bg-zinc-950/88 p-6 shadow-2xl shadow-green-950/30 backdrop-blur md:p-8">
+    <section className="w-full max-w-md rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm md:p-8">
       <AuthCardHeader />
       <UpdatePasswordHeader />
 
@@ -203,7 +203,10 @@ export function UpdatePasswordCard() {
       </form>
 
       {statusMessage ? (
-        <p className="mt-4 text-center text-sm text-zinc-300" role="status">
+        <p
+          className="mt-4 text-center text-sm text-muted-foreground"
+          role="status"
+        >
           {statusMessage}
         </p>
       ) : null}

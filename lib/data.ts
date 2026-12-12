@@ -1,8 +1,23 @@
 export type TransactionType = "income" | "expense" | "saving";
 export type TransactionEntryKind =
-  "purchase" | "repayment" | "refund" | "reimbursement" | "transfer";
+  | "purchase"
+  | "repayment"
+  | "refund"
+  | "reimbursement"
+  | "income_refund"
+  | "transfer";
 export type TransactionGroup = "needs" | "wants" | "savings" | "income";
 export type InstallmentAmountMode = "per_installment" | "total";
+
+export interface SharedExpenseMemberSummary {
+  amount: number;
+  id: string;
+  name: string;
+  notes?: string | null;
+  receivedAt?: string | null;
+  reimbursementTransactionId?: string | null;
+  status: "pending" | "received";
+}
 
 export interface Transaction {
   id: string;
@@ -25,6 +40,19 @@ export interface Transaction {
   paymentMethodType?: string | null;
   relatedInvoiceId?: string | null;
   relatedTransactionId?: string | null;
+  originalExpenseSummary?: {
+    amount: number;
+    description: string;
+    id: string;
+  } | null;
+  reimbursementGroupId?: string | null;
+  reimbursementSummary?: {
+    grossAmount: number;
+    netAmount: number;
+    pendingAmount: number;
+    reimbursedAmount: number;
+  } | null;
+  sharedExpenseMembers?: SharedExpenseMemberSummary[];
   transferId?: string | null;
   transferSide?: "out" | "in" | null;
   fixedCommitmentId?: string | null;

@@ -169,7 +169,7 @@ describe.skipIf(!runLocal)("local fund entry ledger RPCs", () => {
       );
     admin = createClient<Database>(
       localUrl,
-      requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
+      requiredEnv("SUPABASE_SECRET_KEY"),
       {
         auth: { autoRefreshToken: false, persistSession: false },
       },

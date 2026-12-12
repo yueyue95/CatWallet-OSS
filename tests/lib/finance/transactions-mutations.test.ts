@@ -20,6 +20,7 @@ import {
   createAccountTransferWithResult,
   createInvoiceAdvancePayment,
   createReimbursementWithResult,
+  createSharedExpenseWithResult,
   createTransaction,
   deleteInstallment,
   deleteAccountTransfer,
@@ -31,6 +32,7 @@ import {
   restoreInstallment,
   restoreAccountTransfer,
   restoreTransaction,
+  receiveSharedExpenseMemberWithResult,
   previewInstallmentPrepayment,
   updateTransaction,
   updateAccountTransfer,
@@ -544,6 +546,115 @@ describe("createReimbursementWithResult", () => {
   });
 });
 
+describe("shared expense lifecycle", () => {
+  it("delegates the original expense and initial receipts to one atomic RPC", async () => {
+    const supabase = setup([
+      qb({ data: { id: CATEGORY_ID }, error: null }),
+      qb({ data: { id: PAYMENT_METHOD_ID }, error: null }),
+      qb({ data: { id: DESTINATION_PAYMENT_METHOD_ID }, error: null }),
+    ]);
+    supabase.rpc.mockResolvedValue({
+      data: [
+        {
+          created_shared_expense_id: TRANSACTION_ID,
+          created_transaction_id: INSTALLMENT_ANCHOR_ID,
+          replayed: false,
+        },
+      ],
+      error: null,
+    });
+
+    await expect(
+      createSharedExpenseWithResult({
+        amount: 9.5,
+        categoryId: CATEGORY_ID,
+        countsTowardFunMoney: true,
+        date: "2030-01-15",
+        description: "Breakfast",
+        idempotencyKey: TRANSACTION_ID,
+        members: [
+          {
+            amount: 1.5,
+            name: "Alice",
+            paymentMethodId: DESTINATION_PAYMENT_METHOD_ID,
+            receivedDate: "2030-01-15",
+            status: "received",
+          },
+          { amount: 1.5, name: "Bob", status: "pending" },
+        ],
+        paymentMethodId: PAYMENT_METHOD_ID,
+      }),
+    ).resolves.toEqual({
+      replayed: false,
+      sharedExpenseId: TRANSACTION_ID,
+      transactionId: INSTALLMENT_ANCHOR_ID,
+    });
+
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "create_shared_expense",
+      expect.objectContaining({
+        p_amount: 9.5,
+        p_category_id: CATEGORY_ID,
+        p_counts_toward_fun_money: true,
+        p_date: "2030-01-15",
+        p_description: "Breakfast",
+        p_idempotency_key: TRANSACTION_ID,
+        p_members: [
+          expect.objectContaining({
+            amount: 1.5,
+            name: "Alice",
+            paymentMethodId: DESTINATION_PAYMENT_METHOD_ID,
+            receivedDate: "2030-01-15",
+            status: "received",
+          }),
+          expect.objectContaining({
+            amount: 1.5,
+            name: "Bob",
+            status: "pending",
+          }),
+        ],
+        p_notes: null,
+        p_original_transaction_id: expect.any(String),
+        p_payment_method_id: PAYMENT_METHOD_ID,
+        p_request_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+        p_shared_expense_id: TRANSACTION_ID,
+      }),
+    );
+  });
+
+  it("records a pending member only when receipt is confirmed", async () => {
+    const supabase = setup([
+      qb({ data: { id: PAYMENT_METHOD_ID }, error: null }),
+    ]);
+    supabase.rpc.mockResolvedValue({
+      data: [{ created_transaction_id: TRANSACTION_ID, replayed: false }],
+      error: null,
+    });
+
+    await expect(
+      receiveSharedExpenseMemberWithResult({
+        description: "Alice reimbursement",
+        idempotencyKey: TRANSACTION_ID,
+        memberId: INSTALLMENT_ANCHOR_ID,
+        paymentMethodId: PAYMENT_METHOD_ID,
+        receivedDate: "2030-01-16",
+      }),
+    ).resolves.toEqual({ replayed: false, transactionId: TRANSACTION_ID });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "receive_shared_expense_member",
+      expect.objectContaining({
+        p_description: "Alice reimbursement",
+        p_idempotency_key: TRANSACTION_ID,
+        p_member_id: INSTALLMENT_ANCHOR_ID,
+        p_payment_method_id: PAYMENT_METHOD_ID,
+        p_received_at: "2030-01-16",
+        p_reimbursement_transaction_id: TRANSACTION_ID,
+        p_request_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
+    );
+  });
+});
+
 describe("account transfer lifecycle", () => {
   const input = {
     amount: 150,
@@ -822,12 +933,37 @@ describe("createInvoiceAdvancePayment", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("replays a partial repayment larger than the balance remaining after it", async () => {
+    const existingRepayment = {
+      ...purchaseRow,
+      id: "partial-repayment",
+      amount: validInput.amount,
+      date: validInput.date,
+      entry_kind: "repayment",
+      related_invoice_id: invoiceId,
+      payment_method_id: null,
+      payment_methods: null,
+    };
+    const supabase = setup([
+      qb({ data: { id: INVOICE_CREDIT_CARD_ID, type: "credit" }, error: null }),
+      qb({ data: [purchaseRow, existingRepayment], error: null }),
+      qb({ data: [], error: null }),
+      qb({ data: [], error: null }),
+      qb({ data: { id: existingRepayment.id }, error: null }),
+    ]);
+    await expect(
+      createInvoiceAdvancePayment(validInput),
+    ).resolves.toBeUndefined();
+    expect(supabase.from).toHaveBeenCalledTimes(5);
+  });
+
   it("throws when the amount exceeds the remaining invoice", async () => {
     setup([
       qb({ data: { id: INVOICE_CREDIT_CARD_ID, type: "credit" }, error: null }),
       qb({ data: [purchaseRow], error: null }),
       qb({ data: [], error: null }),
       qb({ data: [], error: null }),
+      qb({ data: null, error: null }),
     ]);
     await expect(
       createInvoiceAdvancePayment({ ...validInput, amount: 300 }),

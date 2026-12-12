@@ -2,14 +2,15 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 
 export async function requireAcceptedTerms(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   userId: string,
 ) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("terms_accepted")
+    .select("terms_accepted, name, email")
     .eq("id", userId)
     .single();
 
@@ -24,4 +25,5 @@ export async function requireAcceptedTerms(
   if (!data?.terms_accepted) {
     redirect("/auth/accept-terms");
   }
+  return data;
 }

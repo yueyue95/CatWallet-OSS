@@ -5,6 +5,7 @@ import {
   createAccountTransferSchema,
   createInstallmentSchema,
   createReimbursementSchema,
+  createSharedExpenseSchema,
   listTransactionsSchema,
   monthlyBudgetSchema,
   optionalDateSchema,
@@ -83,6 +84,44 @@ describe("ledger operation MCP schemas", () => {
         totalInstallments: 12,
       }),
     ).toMatchObject({ fixedCommitmentId: SOURCE_ID });
+  });
+
+  it("accepts an atomic shared expense and rejects excess or imprecise shares", () => {
+    const input = {
+      amount: 9.5,
+      categoryId: ENTITY_ID,
+      countsTowardFunMoney: false,
+      date: "2026-09-30",
+      description: "Breakfast",
+      idempotencyKey: "shared-expense-create",
+      members: [
+        {
+          amount: 1.5,
+          name: "Alice",
+          paymentAccountId: DESTINATION_ID,
+          receivedDate: "2026-09-30",
+          status: "received" as const,
+        },
+        { amount: 1.5, name: "Bob", status: "pending" as const },
+      ],
+      paymentAccountId: SOURCE_ID,
+    };
+    expect(createSharedExpenseSchema.parse(input)).toMatchObject({
+      amount: 9.5,
+      members: expect.any(Array),
+    });
+    expect(
+      createSharedExpenseSchema.safeParse({
+        ...input,
+        members: [{ amount: 9.51, name: "Alice", status: "pending" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createSharedExpenseSchema.safeParse({
+        ...input,
+        members: [{ amount: 1.001, name: "Alice", status: "pending" }],
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects a transfer back into the same account at preview time", () => {

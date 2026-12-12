@@ -10,17 +10,15 @@ import {
 export async function ensureEncryptedProfile(
   supabase: SupabaseClient,
   userId: string,
-  identity: { email: string; name: string },
+  identity: {
+    email: string;
+    name: string;
+    stored: { name: string | null; email: string | null } | null;
+  },
 ) {
-  const { data } = await supabase
-    .from("profiles")
-    .select("name, email")
-    .eq("id", userId)
-    .maybeSingle();
-
   if (
-    isAlreadyEncrypted(data?.name ?? null) &&
-    isAlreadyEncrypted(data?.email ?? null)
+    isAlreadyEncrypted(identity.stored?.name ?? null) &&
+    isAlreadyEncrypted(identity.stored?.email ?? null)
   ) {
     return;
   }

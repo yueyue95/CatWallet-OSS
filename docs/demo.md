@@ -10,6 +10,8 @@ CatWallet's demo tooling exists for documentation, visual review, and local deve
 - The generated runtime configuration is stored under ignored `.demo/` and contains only local, short-lived values.
 - The reference date is fixed at 2026-09-15, the time zone is `Asia/Kuala_Lumpur`, and all visible data is fictional.
 
+The gallery includes Home at desktop and 390px, Ledger, Reports, Budgets and Installments in both languages. Compare the Food alert on Home with the category breakdown in Budgets.
+
 ## Commands
 
 ```bash
@@ -18,7 +20,7 @@ pnpm demo:reset
 pnpm demo:screenshots
 ```
 
-`demo:reset` creates the fictional Everyday Account, Demo Savings, Demo Visa, income, expenses, a repayment scenario, installments, fixed commitments, a budget, a sinking fund, a goal, and a cooling-list item.
+`demo:reset` creates the fictional Everyday Account, Demo Savings, Demo Visa, income, expenses, a repayment scenario, installments, fixed commitments, monthly and category budgets, a sinking fund, a goal, and a cooling-list item.
 
 `demo:screenshots` resets again, launches CatWallet on loopback, signs in through the real UI, checks browser console errors and visible text, and captures English and Simplified Chinese desktop/mobile screenshots. It also creates `docs/images/demo/contact-sheet.png` for visual review.
 

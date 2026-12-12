@@ -34,7 +34,7 @@ function PasswordVisibilityToggle({
   return (
     <button
       aria-label={isVisible ? t("auth.hidePassword") : t("auth.showPassword")}
-      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-zinc-400 hover:text-white"
+      className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-offset-[-3px]"
       disabled={disabled}
       onClick={onToggle}
       type="button"
@@ -62,7 +62,7 @@ export function PasswordField({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={id} className="text-zinc-200">
+      <Label htmlFor={id} className="text-foreground">
         {label}
       </Label>
       <div className="relative">
@@ -70,7 +70,7 @@ export function PasswordField({
           id={id}
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
-          className="h-11 border-white/10 bg-zinc-900/80 pr-11 text-white"
+          className="h-11 border-input bg-background pr-12 text-foreground"
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           type={isVisible ? "text" : "password"}
@@ -82,9 +82,11 @@ export function PasswordField({
           onToggle={() => setIsVisible((current) => !current)}
         />
       </div>
-      {hint ? <p className="text-xs leading-5 text-zinc-400">{hint}</p> : null}
+      {hint ? (
+        <p className="text-xs leading-5 text-muted-foreground">{hint}</p>
+      ) : null}
       {error ? (
-        <p className="text-sm text-red-300" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {error}
         </p>
       ) : null}
